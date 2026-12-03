@@ -1,0 +1,48 @@
+# qplms_base.secpol - QNX 8.0 secpol rules for QPLMS itself (plms / plmsctrl), so
+# that QPLMS can start every component directly in its `stype` on a secpol image.
+#
+# The SAME file ships in 01-reflexgate and 02-telemetry-firewall. Include it ONCE
+# per image policy (it declares plms_t); each project's <project>.system.secpol
+# then adds the type transitions for that project's own components.
+#
+# Learned with secpolgenerate (mkqnximage --secpol=open) and then LIVE-VERIFIED in an
+# immutable secure-mode image (mkqnximage --secpol=secure): QPLMS launched
+# reflexgate_t / rg_ai_t / rg_pd_t and sdv_firewall_t / sdv_egress_t straight from
+# `stype`, and crash -> auto-restart kept each type.
+# Raw evidence: docs/bench-logs/qplms_secpol_combined.txt
+#
+# Start plms in its type with -t (the scripts do this when PLMS_T is set):
+#     plms -t plms_t -s <module> <file.conf> &
+#     PLMS_T=plms_t sh rg_start.sh qplms          # ReflexGate
+#     PLMS_T=plms_t sh start_plms.sh              # DriveVault
+# Merge order:  <base system policy> qplms_base.secpol <project>.secpol <project>.system.secpol
+
+type plms_t;            # plms while it initialises (attaches /dev/plms)
+type plms_t__run;       # plms after initialisation (it transitions itself)
+derive_type plms_t run plms_t__run;
+
+# Custom abilities that plms creates (able_create); plmsctrl asks for them.
+ability plms/control allow { };
+ability plms/query allow { root };
+ability plms/comp_heartbeat allow { root nonroot };
+
+allow_attach plms_t {
+    /dev/plms
+    /dev/name/local/plms
+};
+allow plms_t self:ability {
+    pathspace          # resmgr_attach("/dev/plms")
+    public_channel
+    able_create        # plms/control, plms/query, plms/comp_heartbeat
+    spawn
+    child_newapp
+    settypeid:plms_t__run
+};
+allow plms_t__run self:ability {
+    spawn              # restarts crashed components
+    child_newapp
+};
+
+# Whatever runs plms / plmsctrl needs, e.g. for a root console shell (console_t):
+#   allow console_t self:ability { settypeid:plms_t plms/control plms/query };
+#   allow console_t plms_t:channel connect;

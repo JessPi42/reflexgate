@@ -1,0 +1,77 @@
+# ReflexGate rg_bench -n 5000 on WSL2 Linux (host in-process emulated backend, NOT real RT: SCHED_FIFO unavailable w/o root)
+# date: 2026-12-01T14:39:39-07:00  kernel: WSL2 kernel  cpus: 24
+
+===== RUN 1/5 =====
+rg_bench: SCHED_FIFO 45 refused (Operation not permitted) - results not RT
+ReflexGate rg_bench   backend host:in-process (emulated QNX workers)
+  mode RT (SCHED_FIFO control, mlockall), 24 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         2       3       6     497    2861
+  devctl RTT             2       3       9     497    2910
+  release->resp         62     142    3486   10840   12006
+  deadline misses: router 4 (0.0800%)   release->response 166 (3.3200%)   ipc errors 0
+  authority: AI 73.16%  PD 26.76%  SAFE_STOP 0.08%
+  router counters: ai_timeouts 5 ai_deaths 0 ai_envelope 0 quarantined 1127 readmissions 4
+exit=1
+
+===== RUN 2/5 =====
+rg_bench: SCHED_FIFO 45 refused (Operation not permitted) - results not RT
+ReflexGate rg_bench   backend host:in-process (emulated QNX workers)
+  mode RT (SCHED_FIFO control, mlockall), 24 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         2       3       6     225     874
+  devctl RTT             2       3       8     226     874
+  release->resp         70     142    5264   12206   14808
+  deadline misses: router 0 (0.0000%)   release->response 196 (3.9200%)   ipc errors 0
+  authority: AI 91.02%  PD 8.94%  SAFE_STOP 0.04%
+  router counters: ai_timeouts 2 ai_deaths 0 ai_envelope 0 quarantined 349 readmissions 2
+exit=0
+
+===== RUN 3/5 =====
+rg_bench: SCHED_FIFO 45 refused (Operation not permitted) - results not RT
+ReflexGate rg_bench   backend host:in-process (emulated QNX workers)
+  mode RT (SCHED_FIFO control, mlockall), 24 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         2       3       3      26    1175
+  devctl RTT             2       3       4      27    1176
+  release->resp        133     138     832    3876    6189
+  deadline misses: router 1 (0.0200%)   release->response 44 (0.8800%)   ipc errors 0
+  authority: AI 94.08%  PD 5.90%  SAFE_STOP 0.02%
+  router counters: ai_timeouts 1 ai_deaths 0 ai_envelope 0 quarantined 246 readmissions 1
+exit=1
+
+===== RUN 4/5 =====
+rg_bench: SCHED_FIFO 45 refused (Operation not permitted) - results not RT
+ReflexGate rg_bench   backend host:in-process (emulated QNX workers)
+  mode RT (SCHED_FIFO control, mlockall), 24 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         2       2       3      33      76
+  devctl RTT             2       2       4      34      91
+  release->resp         58     136     187    2562    5262
+  deadline misses: router 0 (0.0000%)   release->response 13 (0.2600%)   ipc errors 0
+  authority: AI 100.00%  PD 0.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 0 ai_deaths 0 ai_envelope 0 quarantined 0 readmissions 0
+exit=0
+
+===== RUN 5/5 =====
+rg_bench: SCHED_FIFO 45 refused (Operation not permitted) - results not RT
+ReflexGate rg_bench   backend host:in-process (emulated QNX workers)
+  mode RT (SCHED_FIFO control, mlockall), 24 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         2       2       3      62     147
+  devctl RTT             2       3       4      62     148
+  release->resp        132     138     453    2991    5413
+  deadline misses: router 0 (0.0000%)   release->response 28 (0.5600%)   ipc errors 0
+  authority: AI 100.00%  PD 0.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 0 ai_deaths 0 ai_envelope 0 quarantined 0 readmissions 0
+exit=0

@@ -1,0 +1,19 @@
+# secpol check on QNX SDP 8.0 (2026-12-01T16:08:39-07:00)
+# Host: secpolcompile from ~/qnx800/host/linux/x86_64/usr/bin (WSL2)   Target: Quick Start QEMU image, QNX 8.0.0 2026/06/05
+$ make secpol
+mkdir -p bin/secpol/
+secpolcompile  -o bin/secpol/reflexgate.bin secpol/reflexgate.secpol
+secpolcompile OK  secpol/reflexgate.secpol -> bin/secpol/reflexgate.bin
+$ secpolcompile -o /tmp/reflexgate.bin secpol/reflexgate.secpol ; echo rc=$?   -> rc=0, no errors, no warnings
+(negative control: an undefined ability / undeclared type is rejected with "error: undefined ability ..." / "error: undefined type ...", rc=1,
+ so a clean compile means every type, path rule and ability name in the file is valid for 8.0)
+# On the QNX 8.0 target (compiled .bin copied to /tmp/sp):
+$ secpol -v -i /tmp/sp/reflexgate.bin
+SECPOL_BLOB_TYPE_MAP: OK
+SECPOL_BLOB_PMR: OK
+SECPOL_BLOB_PMA_RULES: OK
+$ secpol -Q          # query the policy loaded in procnto
+policy id:0          # => the Quick Start QEMU image booted with NO security policy
+# secpolpush: the image has no /proc/boot/secpol.bin ("unable to open /proc/boot/secpol.bin: No such file or directory").
+# secpolpush requires the policy at /proc/boot/secpol.bin, i.e. inside the boot IFS (mkqnximage --secpol=secure --policy=...),
+# so live enforcement is NOT available on this image without rebuilding it. No policy was pushed to the running VM.

@@ -1,0 +1,778 @@
+================================================================================
+ QPLMS `stype` + IMMUTABLE secpol, TOGETHER - 01-reflexgate (ReflexGate)
+ (same test run also covers 02-telemetry-firewall; identical transcript there)
+ Captured: Tue Dec 1, 2026 ~4:48-5:16 PM MST (target clock 23:5x-00:1x UTC)
+ Host: build-host, WSL2 Ubuntu, QNX SDP 8.0, QEMU 8.2.2 (TCG)
+================================================================================
+
+RESULT (ReflexGate)                                                     PASS
+  * QPLMS started all 3 components from qplms/reflexgate.conf, each directly
+    in its stype:  rg_policy_pd -> rg_pd_t, rg_policy_ai -> rg_ai_t,
+    reflexgate_d -> reflexgate_t; plms itself ran as plms_t__run.
+  * SIGKILL of rg_policy_ai, then rg_policy_pd, then reflexgate_d: QPLMS
+    restarted each one (new PID) and every restart came back in the SAME type.
+  * reflexgate_d (reflexgate_t) still got TIMER_TOLERANCE high-resolution timers
+    ("hrt=on"); rg_policy_ai (rg_ai_t) was refused mlockall by the kernel and
+    kept running ("mlockall failed (continuing)").
+  * rg_bench -n 2000 (rg_client_t): 0 router deadline misses, 0 IPC errors,
+    AI 100% authority (TCG timing, see caveats).
+  * Kernel denials with the QPLMS-launched stack live: rg_ai_t open
+    /dev/reflexgate, name_open reflexgate_pd, attach /dev/actuator, TIMER_TOLERANCE,
+    mlockall, SCHED_FIFO 100 -> EPERM; name_attach rg_evil_ai -> EACCES;
+    rg_client_t name_open reflexgate_ai/_pd -> EPERM; rg_pd_t open /dev/reflexgate,
+    TIMER_TOLERANCE -> EPERM. Positive controls ALLOWED: reflexgate_t hrt + mlockall,
+    rg_client_t open /dev/reflexgate.
+  * Negative stype control: a component asking QPLMS for stype rg_client_t
+    (NOT granted to plms_t) was refused: "plms: error during spawning process for
+    task neg_stype/main: Operation not permitted"; nothing started.
+  * rg_stop.sh (plmsctrl stop reflexgate, then shutdown) left no plms / workers
+    and no /dev/plms or /dev/reflexgate.
+  * Part C: both projects under ONE plms (second .conf loaded with plmsctrl load):
+    all 5 components in their types; killing rg_policy_ai + sdv_egress_sink
+    together -> both restarted in their types.
+
+WHAT WAS TESTED
+  Can QNX 8.0 QPLMS start every component directly in its secpol type (the
+  `stype = ...` lines in qplms/reflexgate.conf and qplms/sdv_firewall.conf) while
+  an IMMUTABLE secure-mode policy is in force - and does a crash + QPLMS
+  auto-restart keep that type?  Both projects were tested in the same image.
+
+  A SEPARATE throw-away QNX 8.0 image was built with mkqnximage in
+  /tmp/qnx-qplms-secpol (WSL2), booted on QEMU with its serial console on a unix
+  socket, then deleted. The Quick Start VM (port 2223) was not touched.
+  plms, plmsctrl and libplms.so.1 come from the SDP ($QNX_TARGET/x86_64/usr/sbin,
+  .../usr/lib), baked into /data/qps and copied to /tmp/qplms at test time
+  (same staging as the KVM QPLMS runs). Project binaries = bin/x86_64 from `make`.
+
+  1. LEARN (mkqnximage --secpol=open + secpolgenerate): started plms with
+     `plms -t plms_t -s <module> <conf>` for each project, ran clients, killed
+     components, stopped plms. secpolgenerate recorded what plms itself needs
+     (excerpt below). Nothing learned for the project types was used.
+  2. The project files were extended with the minimum QPLMS rules (see FIX).
+  3. SECURE (mkqnximage --secpol=secure --policy=merged.secpol): merged.secpol =
+       base_system.secpol   (the same secpolgenerate-learned stock-service base used
+                             for secpol_live_enforcement.txt; sha256 100dcd916f56a069bbaf4a5271ec5331148173b2daaa7a361fdbbb83b641d1b6)
+       + secpol/qplms_base.secpol         (NEW, identical file in both repos)
+       + 01-reflexgate/secpol/reflexgate.secpol
+       + 02-telemetry-firewall/secpol/sdv_firewall.secpol
+       + 01-reflexgate/secpol/reflexgate.system.secpol      (+ QPLMS rules)
+       + 02-telemetry-firewall/secpol/sdv_firewall.system.secpol (+ QPLMS rules)
+       + test_harness.secpol (TEMP, console_t only - the root serial shell)
+     secpolcompile on the host: 0 errors / 0 warnings, 7856-byte binary
+     (sha256 d28e969129149f5258e0a2a03889e1328e6f7aebf47fc0fbd747a9594f8e0125); the image's
+     /proc/boot/secpol.bin is also 7856 bytes. secpol -Q on target:
+     "policy id:bf331939 (immutable)".
+  4. The stack was started with the REAL project scripts:
+       PLMS_T=plms_t sh /tmp/reflexgate/rg_start.sh qplms   (-> plms -t plms_t -s reflexgate ...)
+       PLMS_T=plms_t sh /tmp/sdv/start_plms.sh              (-> plms -t plms_t -s sdv_stack ...)
+     and stopped with rg_stop.sh / start_plms.sh stop (plmsctrl stop <module>
+     first, then plmsctrl shutdown).
+
+FIX THAT THIS TEST REQUIRED (applied to the project files)
+  Without rules for plms itself, an immutable policy gives plms no type and no
+  right to hand out types. Added:
+   * secpol/qplms_base.secpol (new, same file in both repos, include ONCE per
+     image): type plms_t / plms_t__run + derive_type, allow_attach /dev/plms,
+     pathspace, public_channel, able_create, spawn, child_newapp, and the
+     plms/control, plms/query, plms/comp_heartbeat custom-ability declarations.
+   * reflexgate.system.secpol: { plms_t plms_t__run } may settypeid
+     rg_pd_t,rg_ai_t,reflexgate_t and connect to reflexgate_t (waitfor_pathname).
+   * sdv_firewall.system.secpol: { plms_t plms_t__run } may settypeid
+     sdv_egress_t,sdv_firewall_t and connect to sdv_firewall_t (waitfor_attachname).
+   * scripts/rg_start.sh, scripts/start_plms.sh: optional PLMS_T env var ->
+     `plms -t $PLMS_T ...`. Unset (the default, e.g. Quick Start VM) = unchanged behaviour.
+   * qplms/*.conf and reflexgate.secpol / sdv_firewall.secpol needed NO change.
+  The per-project settypeid rules accumulate when both projects are merged
+  (Part C below runs both stacks under one plms instance).
+
+HONEST CAVEATS
+  * No KVM for this VM (/dev/kvm needs the kvm group; sudo needs a password):
+    QEMU TCG software CPU emulation. Latencies below are TCG numbers - slower and
+    noisier than the KVM logs - and are NOT the project's performance numbers.
+    The first rg_ctl cycles after a (re)start hit SAFE_STOP/ai_timeout on TCG
+    cold start, exactly as in the earlier unenforced and on -T runs.
+  * Run on TCG after all three components were killed: rg_bench -n 1000 had 2
+    router misses (1079/1108 us) - TCG noise; the KVM numbers live in qnx_5runs.txt.
+  * sshd on mkqnximage builds segfaults, so everything was driven over the serial
+    console. The first attempt overran the console line buffer on one long line
+    (the rest of that attempt was garbled); those commands were re-issued as
+    shorter lines - marked in the transcript. Nothing else was edited out.
+  * Processes run as root (uid 0) with a type: under the policy root only has
+    what its type grants.
+  * The console shell type (console_t) is granted test-only rights
+    (test_harness.secpol) so it can start plms in plms_t, use plmsctrl and run
+    `on -T` probes. This file is NOT part of either repo.
+  * secpol_probe is a ~60-line temp test tool (one privileged call per run,
+    prints the errno the kernel returned); not part of either repo.
+
+--------------------------------------------------------------------------------
+LEARN PHASE EXCERPT (secpolgenerate, open mode) - what QPLMS itself needed
+--------------------------------------------------------------------------------
+ability plms/control allow { };
+ability plms/comp_heartbeat allow { root nonroot };
+ability plms/query allow { root };
+
+# === Rules for type console_t ============
+allow console_t self:ability {
+    spawn
+    fork
+    prot_exec
+    pgrp
+    map_fixed
+    xprocess_query:20-22,24-25,29-30,33-34,37-38,43-44,48
+    channel_connect:slogger_t,devb_t,pipe_t,plms_t
+    settypeid:plms_t,rg_client_t,sdv_test_t
+    plms/control
+    plms/query
+};
+
+# === Rules for type plms_t ============
+allow_attach plms_t {
+    /dev/name/local/plms
+    /dev/plms
+};
+allow plms_t self:ability {
+    pathspace
+    spawn
+    child_newapp
+    public_channel
+    able_create
+    channel_connect:reflexgate_t,sdv_firewall_t
+    settypeid:plms_t__run,rg_ai_t,rg_pd_t,reflexgate_t,sdv_egress_t,sdv_firewall_t
+};
+derive_type plms_t run plms_t__run;
+
+# === Rules for type plms_t__run ============
+allow plms_t__run self:ability {
+    spawn
+    child_newapp
+    channel_connect:reflexgate_t,sdv_firewall_t
+    settypeid:rg_ai_t,rg_pd_t,reflexgate_t,sdv_egress_t,sdv_firewall_t
+};
+
+--------------------------------------------------------------------------------
+SECURE IMAGE - fresh boot
+--------------------------------------------------------------------------------
+$ date; uname -a; secpol -Q; ls -l /proc/boot/secpol.bin; pidin -f an_ | head -6
+Tue Dec  1 23:54:52 UTC 2026
+QNX qpssecpol 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+policy id:bf331939 (immutable)
+-r-xr-xr-x  1 root root 7856 2026-12-01 23:53 /proc/boot/secpol.bin
+     pid name                                                                             type
+       1 /proc/boot/procnto-smp-instr                                                     -
+   20483 proc/boot/slogger2                                                               slogger_t__run
+   36868 proc/boot/pci-server                                                             pci_server_t
+   77829 proc/boot/devc-ser8250                                                           devc_t__run
+   90119 proc/boot/ksh                                                                    console_t
+
+--------------------------------------------------------------------------------
+SECURE IMAGE - full transcript (serial console, verbatim apart from the note above)
+--------------------------------------------------------------------------------
+=== SETUP: copy the baked-in files to the paths the qplms/*.conf files use ===
+$ mkdir -p /tmp/reflexgate /tmp/sdv /tmp/qplms; cp /data/qps/reflexgate/* /tmp/reflexgate/; cp /data/qps/sdv/* /tmp/sdv/; cp /data/qps/qplms/* /tmp/qplms/; cp /data/qps/secpol_probe /tmp/; ls /tmp/reflexgate /tmp/sdv /tmp/qplms
+/tmp/qplms:
+libplms.so.1  plms  plmsctrl
+
+/tmp/reflexgate:
+reflexgate.conf  rg_bench  rg_policy_ai  rg_sim_demo  rg_stop.sh
+reflexgate_d     rg_ctl    rg_policy_pd  rg_start.sh
+
+/tmp/sdv:
+sdv_bench        sdv_firewall       sdv_selftest   start_stack.sh
+sdv_egress_sink  sdv_firewall.conf  start_plms.sh
+$ export LD_LIBRARY_PATH=/tmp/qplms; export PATH=/tmp/qplms:$PATH; id; secpol -Q; ls -l /proc/boot/secpol.bin
+uid=0(root) gid=0(root) groups=0(root)
+policy id:bf331939 (immutable)
+-r-xr-xr-x  1 root root 7856 2026-12-01 23:53 /proc/boot/secpol.bin
+
+=== PART A - ReflexGate: QPLMS (plms -t plms_t) launches all 3 components from qplms/reflexgate.conf stype ===
+$ grep -n stype /tmp/reflexgate/reflexgate.conf
+24:        stype    = "rg_pd_t"
+44:        stype    = "rg_ai_t"
+64:        stype    = "reflexgate_t"
+$ PLMS_T=plms_t sh /tmp/reflexgate/rg_start.sh qplms
+[qplms] plms -t plms_t -s reflexgate /tmp/reflexgate/reflexgate.conf
+plmsctrl: 	 component             	 status               	 pid
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 835604
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 835605
+plmsctrl: 	 reflexgate_d          	 STARTED              	 835606
+nrw-rw-rw-  1 root root 0 2026-12-01 23:56 /dev/name/local/reflexgate_ai
+nrw-rw-rw-  1 root root 0 2026-12-01 23:56 /dev/name/local/reflexgate_pd
+nrw-rw-rw-  1 root root 0 2026-12-01 23:56 /dev/reflexgate
+
+seq=0 tier=SAFE_STOP reason=ai_timeout safety=BOTH_TIERS_FAIL ai=QUARANTINE lat_us=2095 rtt_us=2708 worker_us=0 met=0 v=[+0.000 +0.000] grip=0.0 clamps=0x80
+seq=1 tier=SAFE_STOP reason=ai_quarantine safety=BOTH_TIERS_FAIL ai=QUARANTINE lat_us=1305 rtt_us=1480 worker_us=0 met=0 v=[+0.000 +0.000] grip=0.0 clamps=0x80
+seq=2 tier=PD_BACKUP reason=ai_quarantine safety=none ai=QUARANTINE lat_us=542 rtt_us=692 worker_us=11 met=1 v=[+0.050 -0.009] grip=22.0 clamps=0x02
+
+ReflexGate is up (qplms). As a normal user (no sudo):
+  /tmp/reflexgate/rg_sim_demo          # live dashboard (keys at the bottom)
+  /tmp/reflexgate/rg_sim_demo -s       # scripted 9-scene walkthrough for the video
+  /tmp/reflexgate/rg_bench -n 20000    # p50/p99/p99.9/max under full CPU load
+  /tmp/reflexgate/rg_ctl stats ; /tmp/reflexgate/rg_ctl audit
+  slog2info -b reflexgate_d    # authority / safety audit log
+Stop: sudo sh /tmp/reflexgate/rg_stop.sh
+$ plmsctrl listall; pidin -f an_ | grep -E "plms|rg_|reflex"
+plmsctrl: 	 component             	 status               	 pid
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 835604
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 835605
+plmsctrl: 	 reflexgate_d          	 STARTED              	 835606
+  827408 tmp/qplms/plms                                                                   plms_t__run
+  835604 tmp/reflexgate/rg_policy_pd                                                      rg_pd_t
+  835605 tmp/reflexgate/rg_policy_ai                                                      rg_ai_t
+  835606 tmp/reflexgate/reflexgate_d                                                      reflexgate_t
+$ on -T rg_client_t /tmp/reflexgate/rg_ctl probe 5
+seq=0 tier=PD_BACKUP reason=ai_quarantine safety=none ai=QUARANTINE lat_us=191 rtt_us=552 worker_us=22 met=1 v=[+0.050 +0.000] grip=22.0 clamps=0x02
+seq=1 tier=PD_BACKUP reason=ai_quarantine safety=none ai=QUARANTINE lat_us=128 rtt_us=275 worker_us=14 met=1 v=[+0.100 -0.005] grip=22.0 clamps=0x02
+seq=2 tier=PD_BACKUP reason=ai_quarantine safety=none ai=QUARANTINE lat_us=205 rtt_us=377 worker_us=45 met=1 v=[+0.150 -0.009] grip=22.0 clamps=0x02
+seq=3 tier=PD_BACKUP reason=ai_quarantine safety=none ai=QUARANTINE lat_us=106 rtt_us=192 worker_us=10 met=1 v=[+0.200 -0.013] grip=22.0 clamps=0x02
+seq=4 tier=PD_BACKUP reason=ai_quarantine safety=none ai=QUARANTINE lat_us=98 rtt_us=173 worker_us=9 met=1 v=[+0.250 -0.018] grip=22.0 clamps=0x02
+$ on -T rg_client_t /tmp/reflexgate/rg_bench -n 2000 2>&1 | tail -10
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  2000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service       114     161     350     613     973
+  devctl RTT           162     239     488    1098    1371
+  release->resp        528     780    1113    1730    1882
+  deadline misses: router 0 (0.0000%)   release->response 35 (1.7500%)   ipc errors 0
+  authority: AI 100.00%  PD 0.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 0 ai_deaths 0 ai_envelope 0 quarantined 0 readmissions 0
+$ slog2info 2>/dev/null | grep -E "rg_policy|reflexgate_d" | grep -i -E " up:|high-resolution|mlockall" | tail -6
+Dec 01 23:56:42.869            rg_policy_ai.835605                 main*     0  mlockall failed (continuing)
+Dec 01 23:56:42.869            rg_policy_pd.835604                 main*     0  rg_policy_pd up: /dev/name/local/reflexgate_pd chid=1 prio=35
+Dec 01 23:56:42.871            rg_policy_ai.835605                 main      0  rg_policy_ai up: /dev/name/local/reflexgate_ai chid=1 prio=20
+Dec 01 23:56:42.920            reflexgate_d.835606                 main*     0  high-resolution worker timeouts enabled (TIMER_TOLERANCE)
+Dec 01 23:56:42.923            reflexgate_d.835606                 main      0  up: /dev/reflexgate prio=50 ai=reflexgate_ai pd=reflexgate_pd reserve=150us ai_share=60% quarantine=250ms probation=50 probe=250us hrt=on faults=enabled
+
+--- crash + QPLMS auto-restart: does the restarted process keep its secpol type? ---
+$ slay -s KILL rg_policy_ai; sleep 4; plmsctrl listall; pidin -f an_ | grep -E "plms|rg_|reflex"
+plmsctrl: 	 component             	 status               	 pid
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 835604
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 991251
+plmsctrl: 	 reflexgate_d          	 STARTED              	 835606
+  827408 tmp/qplms/plms                                                                   plms_t__run
+  835604 tmp/reflexgate/rg_policy_pd                                                      rg_pd_t
+  835606 tmp/reflexgate/reflexgate_d                                                      reflexgate_t
+  991251 tmp/reflexgate/rg_policy_ai                                                      rg_ai_t
+$ slay -s KILL rg_policy_pd; sleep 4; plmsctrl listall; pidin -f an_ | grep -E "plms|rg_|reflex"
+plmsctrl: 	 component             	 status               	 pid
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 1036308
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 991251
+plmsctrl: 	 reflexgate_d          	 STARTED              	 835606
+  827408 tmp/qplms/plms                                                                   plms_t__run
+  835606 tmp/reflexgate/reflexgate_d                                                      reflexgate_t
+  991251 tmp/reflexgate/rg_policy_ai                                                      rg_ai_t
+ 1036308 tmp/reflexgate/rg_policy_pd                                                      rg_pd_t
+$ slay -s KILL reflexgate_d; sleep 5; plmsctrl listall; pidin -f an_ | grep -E "plms|rg_|reflex"
+plmsctrl: 	 component             	 status               	 pid
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 1036308
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 991251
+plmsctrl: 	 reflexgate_d          	 STARTED              	 1081365
+  827408 tmp/qplms/plms                                                                   plms_t__run
+  991251 tmp/reflexgate/rg_policy_ai                                                      rg_ai_t
+ 1036308 tmp/reflexgate/rg_policy_pd                                                      rg_pd_t
+ 1081365 tmp/reflexgate/reflexgate_d                                                      reflexgate_t
+$ on -T rg_client_t /tmp/reflexgate/rg_ctl probe 3
+seq=0 tier=SAFE_STOP reason=ai_timeout safety=BOTH_TIERS_FAIL ai=QUARANTINE lat_us=1618 rtt_us=2296 worker_us=0 met=0 v=[+0.000 +0.000] grip=0.0 clamps=0x80
+seq=1 tier=PD_BACKUP reason=ai_quarantine safety=none ai=QUARANTINE lat_us=1164 rtt_us=1337 worker_us=467 met=0 v=[+0.050 -0.005] grip=22.0 clamps=0x02
+seq=2 tier=PD_BACKUP reason=ai_quarantine safety=none ai=QUARANTINE lat_us=98 rtt_us=203 worker_us=9 met=1 v=[+0.100 -0.009] grip=22.0 clamps=0x02
+$ on -T rg_client_t /tmp/reflexgate/rg_bench -n 1000 2>&1 | tail -10
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  1000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service       147     217     452    1079    1108
+  devctl RTT           210     320     650    1381    1473
+  release->resp        509     882    1400    2928    3545
+  deadline misses: router 2 (0.2000%)   release->response 52 (5.2000%)   ipc errors 0
+  authority: AI 96.80%  PD 3.20%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 0 ai_deaths 0 ai_envelope 0 quarantined 0 readmissions 1
+
+(serial console: the next commands were re-issued as shorter lines - the first attempt overran the console line buffer)
+--- kernel still refuses forbidden operations to the QPLMS-launched stack's types (EPERM/EACCES) ---
+$ cd /tmp; P=/tmp/secpol_probe
+$ on -T rg_ai_t $P open /dev/reflexgate; on -T rg_ai_t $P name_open reflexgate_pd; on -T rg_ai_t $P attach /dev/actuator
+PROBE pid=1613826 open       /dev/reflexgate                    -> DENIED errno=1 EPERM (Operation not permitted)
+PROBE pid=1626114 name_open  reflexgate_pd                      -> DENIED errno=1 EPERM (Operation not permitted)
+PROBE pid=1638402 attach     /dev/actuator                      -> DENIED errno=1 EPERM (Operation not permitted)
+[rc=1]
+$ on -T rg_ai_t $P name_attach rg_evil_ai; on -T rg_ai_t $P hrt; on -T rg_ai_t $P mlock; on -T rg_ai_t $P prio 100
+PROBE pid=1650690 name_attach rg_evil_ai                         -> DENIED errno=13 EACCES (Permission denied)
+PROBE pid=1662978 hrt        TIMER_TOLERANCE=1ns                -> DENIED errno=1 EPERM (Operation not permitted)
+PROBE pid=1675266 mlock      mlockall                           -> DENIED errno=1 EPERM (Operation not permitted)
+PROBE pid=1687554 prio       100                                -> DENIED errno=1 EPERM (Operation not permitted)
+[rc=1]
+$ on -T rg_client_t $P name_open reflexgate_ai; on -T rg_client_t $P name_open reflexgate_pd
+PROBE pid=1699842 name_open  reflexgate_ai                      -> DENIED errno=1 EPERM (Operation not permitted)
+PROBE pid=1712130 name_open  reflexgate_pd                      -> DENIED errno=1 EPERM (Operation not permitted)
+[rc=1]
+$ on -T rg_pd_t $P open /dev/reflexgate; on -T rg_pd_t $P hrt
+PROBE pid=1724418 open       /dev/reflexgate                    -> DENIED errno=1 EPERM (Operation not permitted)
+PROBE pid=1736706 hrt        TIMER_TOLERANCE=1ns                -> DENIED errno=1 EPERM (Operation not permitted)
+[rc=1]
+$ on -T reflexgate_t $P hrt; on -T reflexgate_t $P mlock; on -T rg_client_t $P open /dev/reflexgate
+PROBE pid=1748994 hrt        TIMER_TOLERANCE=1ns                -> ALLOWED
+PROBE pid=1761282 mlock      mlockall                           -> ALLOWED
+PROBE pid=1773570 open       /dev/reflexgate                    -> ALLOWED
+
+--- negative stype control: plms_t was NOT granted settypeid:rg_client_t -> a component asking for it must be refused ---
+$ N=/tmp/neg_stype.conf; echo 'component "neg_stype" {' > $N; echo '  task "main" {' >> $N
+$ echo '    command = "/tmp/reflexgate/rg_ctl"' >> $N; echo '    args = "stats"' >> $N
+$ echo '    stype = "rg_client_t"' >> $N; echo '    exec()' >> $N; echo '  }' >> $N
+$ echo '  task "recovery" {' >> $N; echo '    repair = "NONE"' >> $N; echo '  }' >> $N; echo '}' >> $N; cat $N
+component "neg_stype" {
+  task "main" {
+    command = "/tmp/reflexgate/rg_ctl"
+    args = "stats"
+    stype = "rg_client_t"
+    exec()
+  }
+  task "recovery" {
+    repair = "NONE"
+  }
+}
+$ plmsctrl load $N; plmsctrl start neg_stype; sleep 2; plmsctrl status neg_stype
+plmsctrl: command successful
+plmsctrl: 	 neg_stype  	 IDLE
+$ pidin -f an_ | grep -E "rg_ctl"; tail -4 /tmp/plms_reflexgate.log
+reflexgate_d: /dev/reflexgate up (SCHED_FIFO 50, reserve 150 us, AI share 60%)
+rg_policy_ai: serving /dev/name/local/reflexgate_ai (SCHED_FIFO 20)
+rg_policy_pd: serving /dev/name/local/reflexgate_pd (SCHED_FIFO 35)
+reflexgate_d: /dev/reflexgate up (SCHED_FIFO 50, reserve 150 us, AI share 60%)
+$ slog2info 2>/dev/null | grep -i plms | grep -i -E "type|neg_stype|permit" | tail -6
+Dec 02 00:12:10.349                    plms.827408              plms.hi*     0  plms: error during spawning process for task neg_stype/main: Operation not permitted
+Dec 02 00:12:10.349                    plms.827408              plms.hi      0  plms: function execution failed on task main from component neg_stype
+
+--- stop (rg_stop.sh: plmsctrl stop reflexgate, then plmsctrl shutdown) ---
+$ sh /tmp/reflexgate/rg_stop.sh
+[qplms] plmsctrl stop reflexgate ; plmsctrl shutdown
+plmsctrl: command successful
+plmsctrl: command successful
+[ok] ReflexGate stopped
+$ pidin -f an_ | grep -E "plms|rg_|reflex"; ls /dev/plms /dev/reflexgate
+ls: /dev/plms: No such file or directory
+ls: /dev/reflexgate: No such file or directory
+[rc=1]
+
+=== PART B - DriveVault: QPLMS (plms -t plms_t) launches both components from qplms/sdv_firewall.conf stype ===
+$ grep -n stype /tmp/sdv/sdv_firewall.conf
+16://   * stype = secpol type from secpol/sdv_firewall.secpol (no-op if no
+23:        stype   = "sdv_egress_t"
+39:        stype   = "sdv_firewall_t"
+$ PLMS_T=plms_t sh /tmp/sdv/start_plms.sh
+plmsctrl: 	 component             	 status               	 pid
+plmsctrl: 	 sdv_egress_sink       	 STARTED              	 2068500
+plmsctrl: 	 sdv_firewall          	 STARTED              	 2068501
+total 0
+nrw-rw-rw-  1 root root 0 2026-12-02 00:12 ingest
+nrw-rw-rw-  1 root root 0 2026-12-02 00:12 policy
+DriveVault up under QPLMS. Try: slay -s KILL sdv_firewall; sleep 2; plmsctrl listall   (stop: sudo sh /tmp/sdv/start_plms.sh stop)
+$ plmsctrl listall; pidin -f an_ | grep -E "plms|sdv_"
+plmsctrl: 	 component             	 status               	 pid
+plmsctrl: 	 sdv_egress_sink       	 STARTED              	 2068500
+plmsctrl: 	 sdv_firewall          	 STARTED              	 2068501
+ 2060304 tmp/qplms/plms                                                                   plms_t__run
+ 2068500 tmp/sdv/sdv_egress_sink                                                          sdv_egress_t
+ 2068501 tmp/sdv/sdv_firewall                                                             sdv_firewall_t
+$ on -T sdv_test_t /tmp/sdv/sdv_selftest 2>&1 | tail -2
+  perf: 9458 ns/frame incl. SHA-256 pseudonym + SHA-256 audit chain (105733 frames/s)
+RESULT: 156/156 checks passed
+$ on -T sdv_test_t /tmp/sdv/sdv_bench -n 2000 2>&1 | tail -14
+
+Phase 5  egress-sink stall 1500 ms (kernel TimerTimeout on MsgSend)
+  [PASS] stalled egress fails closed        400/400 FAIL_CLOSED
+  [PASS] ECU answered inside budget         worst firewall time 2499.5 us (bound 3250.0 us), worst round-trip 2678.5 us
+  [PASS] nothing uplinked during stall      sink +0
+  [PASS] automatic recovery                 100/100 egressed after stall
+
+Phase 6  egress-sink death
+  [SKIP] dead sink fails closed             on QNX run: slay sdv_egress_sink; sdv_bench -n 1000  (expect FC_EGRESS_DEAD)
+
+Phase 7  tamper-evident audit chain
+  [PASS] SHA-256 chain verifies             1024 retained entries re-hashed, 4707 total, head e23aca735cfd3b6c
+
+RESULT: PASS (0 failed, 1 skipped)  fail-closed total 601, raw-PII leaks 0 required
+
+--- crash + QPLMS auto-restart: does the restarted process keep its secpol type? ---
+$ slay -s KILL sdv_firewall; sleep 4; plmsctrl listall; pidin -f an_ | grep -E "plms|sdv_"
+plmsctrl: 	 component             	 status               	 pid
+plmsctrl: 	 sdv_egress_sink       	 STARTED              	 2068500
+plmsctrl: 	 sdv_firewall          	 STARTED              	 2174995
+ 2060304 tmp/qplms/plms                                                                   plms_t__run
+ 2068500 tmp/sdv/sdv_egress_sink                                                          sdv_egress_t
+ 2174995 tmp/sdv/sdv_firewall                                                             sdv_firewall_t
+$ slay -s KILL sdv_egress_sink; sleep 4; plmsctrl listall; pidin -f an_ | grep -E "plms|sdv_"
+plmsctrl: 	 component             	 status               	 pid
+plmsctrl: 	 sdv_egress_sink       	 STARTED              	 2220052
+plmsctrl: 	 sdv_firewall          	 STARTED              	 2174995
+ 2060304 tmp/qplms/plms                                                                   plms_t__run
+ 2174995 tmp/sdv/sdv_firewall                                                             sdv_firewall_t
+ 2220052 tmp/sdv/sdv_egress_sink                                                          sdv_egress_t
+$ on -T sdv_test_t /tmp/sdv/sdv_bench -n 1000 2>&1 | tail -4
+Phase 7  tamper-evident audit chain
+  [PASS] SHA-256 chain verifies             1024 retained entries re-hashed, 3707 total, head 2c5ffd6d7893e6ca
+
+RESULT: PASS (0 failed, 1 skipped)  fail-closed total 601, raw-PII leaks 0 required
+
+--- kernel still refuses forbidden operations to the QPLMS-launched stack's types ---
+$ on -T sdv_egress_t $P open /dev/sdv_fw/policy; on -T sdv_egress_t $P open /dev/sdv_fw/ingest
+PROBE pid=2269186 open       /dev/sdv_fw/policy                 -> DENIED errno=1 EPERM (Operation not permitted)
+PROBE pid=2281474 open       /dev/sdv_fw/ingest                 -> DENIED errno=1 EPERM (Operation not permitted)
+[rc=1]
+$ on -T sdv_egress_t $P attach /dev/sdv_fw/policy; on -T sdv_egress_t $P mlock
+PROBE pid=2293762 attach     /dev/sdv_fw/policy                 -> DENIED errno=1 EPERM (Operation not permitted)
+PROBE pid=2306050 mlock      mlockall                           -> DENIED errno=1 EPERM (Operation not permitted)
+[rc=1]
+$ on -T sdv_test_t $P name_open sdv_fw_egress; on -T sdv_ecu_t $P name_open sdv_fw_egress
+PROBE pid=2318338 name_open  sdv_fw_egress                      -> DENIED errno=1 EPERM (Operation not permitted)
+PROBE pid=2330626 name_open  sdv_fw_egress                      -> DENIED errno=1 EPERM (Operation not permitted)
+[rc=1]
+$ on -T sdv_ecu_t $P open /dev/sdv_fw/ingest; on -T sdv_firewall_t $P name_open sdv_fw_egress
+PROBE pid=2342914 open       /dev/sdv_fw/ingest                 -> ALLOWED
+PROBE pid=2355202 name_open  sdv_fw_egress                      -> ALLOWED
+
+--- stop (start_plms.sh stop: plmsctrl stop sdv_stack, then plmsctrl shutdown) ---
+$ sh /tmp/sdv/start_plms.sh stop
+plmsctrl: command successful
+plmsctrl: command successful
+DriveVault (QPLMS) stopped
+$ pidin -f an_ | grep -E "plms|sdv_"; ls /dev/plms /dev/sdv_fw
+ls: /dev/plms: No such file or directory
+ls: /dev/sdv_fw: No such file or directory
+[rc=1]
+
+=== PART C - both projects under ONE plms instance (second .conf loaded into the running plms) ===
+$ PLMS_T=plms_t sh /tmp/reflexgate/rg_start.sh qplms > /dev/null 2>&1; plmsctrl listall
+plmsctrl: 	 component             	 status               	 pid
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 2490389
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 2490388
+plmsctrl: 	 reflexgate_d          	 STARTED              	 2490390
+$ plmsctrl load /tmp/sdv/sdv_firewall.conf; plmsctrl start sdv_stack; sleep 6; plmsctrl listall
+plmsctrl: command successful
+plmsctrl: 	 component             	 status               	 pid
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 2490389
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 2490388
+plmsctrl: 	 reflexgate_d          	 STARTED              	 2490390
+plmsctrl: 	 sdv_egress_sink       	 STARTED              	 2560019
+plmsctrl: 	 sdv_firewall          	 STARTED              	 2568215
+$ pidin -f an_ | grep -E "plms|rg_|reflex|sdv_"
+ 2482192 tmp/qplms/plms                                                                   plms_t__run
+ 2490388 tmp/reflexgate/rg_policy_ai                                                      rg_ai_t
+ 2490389 tmp/reflexgate/rg_policy_pd                                                      rg_pd_t
+ 2490390 tmp/reflexgate/reflexgate_d                                                      reflexgate_t
+ 2560019 tmp/sdv/sdv_egress_sink                                                          sdv_egress_t
+ 2568215 tmp/sdv/sdv_firewall                                                             sdv_firewall_t
+$ on -T rg_client_t /tmp/reflexgate/rg_ctl probe 2; on -T sdv_test_t /tmp/sdv/sdv_selftest 2>&1 | tail -1
+seq=0 tier=PD_BACKUP reason=ai_probation safety=none ai=PROBATION lat_us=655 rtt_us=1089 worker_us=25 met=1 v=[+0.050 +0.000] grip=22.0 clamps=0x02
+seq=1 tier=PD_BACKUP reason=ai_probation safety=none ai=PROBATION lat_us=280 rtt_us=496 worker_us=16 met=1 v=[+0.100 -0.005] grip=22.0 clamps=0x02
+RESULT: 156/156 checks passed
+$ slay -s KILL rg_policy_ai; slay -s KILL sdv_egress_sink; sleep 4; plmsctrl listall
+plmsctrl: 	 component             	 status               	 pid
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 2490389
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 2658324
+plmsctrl: 	 reflexgate_d          	 STARTED              	 2490390
+plmsctrl: 	 sdv_egress_sink       	 STARTED              	 2658323
+plmsctrl: 	 sdv_firewall          	 STARTED              	 2568215
+$ pidin -f an_ | grep -E "plms|rg_|reflex|sdv_"
+ 2482192 tmp/qplms/plms                                                                   plms_t__run
+ 2490389 tmp/reflexgate/rg_policy_pd                                                      rg_pd_t
+ 2490390 tmp/reflexgate/reflexgate_d                                                      reflexgate_t
+ 2568215 tmp/sdv/sdv_firewall                                                             sdv_firewall_t
+ 2658323 tmp/sdv/sdv_egress_sink                                                          sdv_egress_t
+ 2658324 tmp/reflexgate/rg_policy_ai                                                      rg_ai_t
+$ plmsctrl stop sdv_stack; plmsctrl stop reflexgate; sleep 1; plmsctrl shutdown; sleep 2
+plmsctrl: command successful
+plmsctrl: command successful
+plmsctrl: command successful
+$ pidin -f an_ | grep -E "plms|rg_|reflex|sdv_"; ls /dev/plms /dev/reflexgate /dev/sdv_fw; echo "end of run"
+ls: /dev/plms: No such file or directory
+ls: /dev/reflexgate: No such file or directory
+ls: /dev/sdv_fw: No such file or directory
+end of run
+
+================================================================================
+APPENDIX - policy text merged after the base (base = APPENDIX "BASE" section of
+secpol_live_enforcement.txt, unchanged)
+================================================================================
+# ===== FILE: <reflexgate-checkout>/secpol/qplms_base.secpol =====
+# qplms_base.secpol - QNX 8.0 secpol rules for QPLMS itself (plms / plmsctrl), so
+# that QPLMS can start every component directly in its `stype` on a secpol image.
+#
+# The SAME file ships in 01-reflexgate and 02-telemetry-firewall. Include it ONCE
+# per image policy (it declares plms_t); each project's <project>.system.secpol
+# then adds the type transitions for that project's own components.
+#
+# Learned with secpolgenerate (mkqnximage --secpol=open) and then LIVE-VERIFIED in an
+# immutable secure-mode image (mkqnximage --secpol=secure): QPLMS launched
+# reflexgate_t / rg_ai_t / rg_pd_t and sdv_firewall_t / sdv_egress_t straight from
+# `stype`, and crash -> auto-restart kept each type.
+# Raw evidence: docs/bench-logs/qplms_secpol_combined.txt
+#
+# Start plms in its type with -t (the scripts do this when PLMS_T is set):
+#     plms -t plms_t -s <module> <file.conf> &
+#     PLMS_T=plms_t sh rg_start.sh qplms          # ReflexGate
+#     PLMS_T=plms_t sh start_plms.sh              # DriveVault
+# Merge order:  <base system policy> qplms_base.secpol <project>.secpol <project>.system.secpol
+
+type plms_t;            # plms while it initialises (attaches /dev/plms)
+type plms_t__run;       # plms after initialisation (it transitions itself)
+derive_type plms_t run plms_t__run;
+
+# Custom abilities that plms creates (able_create); plmsctrl asks for them.
+ability plms/control allow { };
+ability plms/query allow { root };
+ability plms/comp_heartbeat allow { root nonroot };
+
+allow_attach plms_t {
+    /dev/plms
+    /dev/name/local/plms
+};
+allow plms_t self:ability {
+    pathspace          # resmgr_attach("/dev/plms")
+    public_channel
+    able_create        # plms/control, plms/query, plms/comp_heartbeat
+    spawn
+    child_newapp
+    settypeid:plms_t__run
+};
+allow plms_t__run self:ability {
+    spawn              # restarts crashed components
+    child_newapp
+};
+
+# Whatever runs plms / plmsctrl needs, e.g. for a root console shell (console_t):
+#   allow console_t self:ability { settypeid:plms_t plms/control plms/query };
+#   allow console_t plms_t:channel connect;
+
+# ===== FILE: <reflexgate-checkout>/secpol/reflexgate.secpol =====
+# reflexgate.secpol - QNX 8.0 security policy: the untrusted AI cannot touch
+# the actuators, cannot be reached by apps directly, and cannot escalate.
+#
+# Syntax per QNX SDP 8.0 System Security Guide ("Security policy language"):
+#   type / allow_attach / allow <src> <dst>:channel connect / allow <t> self:ability {...}
+# Ability names = PROCMGR_AID_* suffix in lowercase.
+#
+# STATUS: LIVE-ENFORCED on QNX 8.0 (Dec 1, 2026). Merged into an immutable
+# secure-mode policy (mkqnximage --secpol=secure --policy=..., `secpol -Q` ->
+# "policy id:<non-zero> (immutable)") on a separate test QEMU image; the stack ran
+# under these types and every forbidden operation we exercised (connect, attach,
+# mlockall, TIMER_TOLERANCE, priority) was refused by the kernel: EPERM (EACCES
+# for name_attach of an undeclared name). Raw evidence:
+# docs/bench-logs/secpol_live_enforcement.txt.
+# Compiles standalone:  make secpol   (-> bin/secpol/reflexgate.bin)
+#
+# How it is deployed on a secpol-enabled image (QNX 8.0):
+#   1. boot an image built with `mkqnximage --secpol=open` and let secpolgenerate
+#      learn the rules the stock system services need (/dev/secpolgenerate/policy)
+#   2. drop the learned rules for our types, then concatenate:
+#        <base system policy> reflexgate.secpol [sdv_firewall.secpol] reflexgate.system.secpol
+#      (reflexgate.system.secpol holds the rules that name the target's own
+#       service types, e.g. slogger_t for slog2, so it compiles only after the base)
+#   3. mkqnximage --secpol=secure --policy=merged.secpol  (pushed by secpolpush at boot)
+#   4. start each process with its type: QPLMS `stype = ...` (qplms/reflexgate.conf)
+#      or manually:  on -T rg_ai_t /tmp/reflexgate/rg_policy_ai
+#
+# Trust model (the story for judges):
+#   - rg_ai_t is UNTRUSTED: it can only answer the router. It may not connect
+#     to the actuator driver, to the router, to the PD worker, or to anything
+#     else; it gets no real-time priority above 63 and no memory locking.
+#   - Only reflexgate_t (the safety router, where Tier 3 lives) may connect to
+#     the actuator driver. Every motion command is therefore shielded.
+#   - Control apps (rg_client_t) may talk to the router only - never to a
+#     worker - so nobody can bypass the deadline + envelope layer.
+
+type reflexgate_t;      # reflexgate_d: safety router + Tier-3 safe-stop
+type rg_ai_t;           # rg_policy_ai: untrusted int8 neural policy
+type rg_pd_t;           # rg_policy_pd: classical PD backup
+type rg_client_t;       # control loop / HMI / rg_sim_demo / rg_bench / rg_ctl
+type actuator_t;        # joint drive / EtherCAT master driver (placeholder)
+
+# ---- who may own which path --------------------------------------------------
+allow_attach reflexgate_t /dev/reflexgate;
+allow_attach rg_ai_t      /dev/name/local/reflexgate_ai;
+allow_attach rg_pd_t      /dev/name/local/reflexgate_pd;
+allow_attach actuator_t   /dev/actuator;
+
+# ---- who may connect to whom -------------------------------------------------
+allow rg_client_t  reflexgate_t:channel connect;            # apps -> router only
+allow reflexgate_t { rg_ai_t rg_pd_t }:channel connect;     # router -> workers
+allow reflexgate_t actuator_t:channel connect;              # only the router actuates
+# Deliberately absent:
+#   allow rg_ai_t     { actuator_t reflexgate_t rg_pd_t }:channel connect;
+#   allow rg_client_t { rg_ai_t rg_pd_t actuator_t }:channel connect;
+
+# ---- abilities ------------------------------------------------------------------
+# Verified live under an immutable secure-mode policy (see docs/bench-logs/
+# secpol_live_enforcement.txt). Every dynamically linked process needs prot_exec +
+# map_fixed just to map its code: without them `on -T <type> <binary>` fails with EPERM.
+allow reflexgate_t self:ability {
+    prot_exec          # map executable code (ldqnx-64.so / libc)
+    map_fixed
+    pathspace          # resmgr_attach("/dev/reflexgate")
+    public_channel
+    priority           # SCHED_FIFO above the unprivileged maximum, if configured
+    mem_lock           # mlockall()
+    high_resolution_timer  # TIMER_TOLERANCE: exact (not tick-aligned) worker timeouts, see rg_rt.h
+};
+allow rg_pd_t self:ability {
+    prot_exec
+    map_fixed
+    public_channel     # name_attach under /dev/name/local (no pathspace needed)
+    mem_lock
+};
+# The untrusted AI: may answer the router and nothing more. No pathspace, no
+# mem_lock, no priority, no high_resolution_timer (mlockall fails -> it logs a
+# warning and keeps running; the router enforces its deadline anyway).
+allow rg_ai_t self:ability {
+    prot_exec
+    map_fixed
+    public_channel     # name_attach under /dev/name/local
+};
+allow rg_client_t self:ability {
+    prot_exec
+    map_fixed
+    mem_lock           # rg_bench / rg_sim_demo control loop: mlockall()
+};
+allow actuator_t self:ability {
+    prot_exec
+    map_fixed
+    pathspace
+    public_channel
+};
+
+# ===== FILE: <drivevault-checkout>/secpol/sdv_firewall.secpol =====
+# sdv_firewall.secpol - QNX 8.0 security policy for DriveVault.
+#
+# Syntax per QNX SDP 8.0 System Security Guide ("Security policy language"):
+#   type <t>;  allow_attach <t> <path>;  allow <src> <dst>:channel connect;
+#   allow <t> self:ability { ... };
+# Ability names = PROCMGR_AID_* suffix in lowercase.
+#
+# Least-privilege story (what judges should take away):
+#   * ONLY sdv_firewall_t may own /dev/sdv_fw/ingest and /dev/sdv_fw/policy.
+#   * ONLY sdv_egress_t may own the uplink name /dev/name/local/sdv_fw_egress.
+#   * ECUs and the driver UI can reach the firewall - and NOTHING else.
+#   * ONLY the firewall can reach the egress sink. An ECU (or a compromised
+#     infotainment app) has no channel to the modem/uplink, so raw telemetry
+#     has no path off the vehicle that bypasses the policy engine.
+#   * The egress sink can connect to nobody: even a fully compromised uplink
+#     process cannot pull data from ECUs or rewrite driver consent.
+#   * Inside the firewall, data plane and control plane are separated per
+#     path: an fd on /dev/sdv_fw/ingest gets EPERM for every policy devctl, so
+#     an ECU cannot change consent even though both paths share one channel.
+#
+# STATUS: LIVE-ENFORCED on QNX 8.0 (Dec 1, 2026). Merged into an immutable
+# secure-mode policy (mkqnximage --secpol=secure --policy=..., `secpol -Q` ->
+# "policy id:<non-zero> (immutable)") on a separate test QEMU image; sdv_bench and
+# sdv_selftest passed under these types and every forbidden operation we
+# exercised (connect, attach, mlockall, priority) was refused by the kernel
+# with EPERM. Raw evidence: docs/bench-logs/secpol_live_enforcement.txt.
+# Compiles standalone:  make secpol   (-> bin/secpol/sdv_firewall.bin)
+#
+# Workflow (QNX 8.0):
+#   1. boot an image built with `mkqnximage --secpol=open` and let secpolgenerate
+#      learn the rules the stock system services need (/dev/secpolgenerate/policy)
+#   2. drop the learned rules for our types, then concatenate:
+#        <base system policy> sdv_firewall.secpol sdv_firewall.system.secpol
+#      (sdv_firewall.system.secpol names the target's own service types,
+#       slogger_t and random_t, so it compiles only after the base policy)
+#   3. mkqnximage --secpol=secure --policy=merged.secpol  (pushed by secpolpush at boot)
+#   4. start processes with their type, e.g.
+#        on -T sdv_egress_t    /tmp/sdv/sdv_egress_sink
+#        on -T sdv_firewall_t  /tmp/sdv/sdv_firewall
+#        on -T sdv_ecu_t       <your CAN bridge>
+#        on -T sdv_driver_ui_t <your HMI>
+#        on -T sdv_test_t      /tmp/sdv/sdv_bench
+#      or let QPLMS do it (qplms/sdv_firewall.conf sets stype per component).
+
+type sdv_firewall_t;     # sdv_firewall: policy engine + /dev/sdv_fw/* resmgr
+type sdv_egress_t;       # sdv_egress_sink: untrusted telematics / cloud uplink
+type sdv_ecu_t;          # ECU gateways / CAN-bus bridge (data producers)
+type sdv_driver_ui_t;    # driver HMI / companion app (consent owner)
+type sdv_test_t;         # sdv_demo / sdv_bench (play both ECU and driver roles)
+
+# ---- path ownership -----------------------------------------------------------
+allow_attach sdv_firewall_t /dev/sdv_fw/ingest;
+allow_attach sdv_firewall_t /dev/sdv_fw/policy;
+allow_attach sdv_egress_t   /dev/name/local/sdv_fw_egress;
+
+# ---- who may connect to whom ------------------------------------------------------
+allow sdv_ecu_t       sdv_firewall_t:channel connect;   # ECU -> ingest
+allow sdv_driver_ui_t sdv_firewall_t:channel connect;   # driver -> policy
+allow sdv_test_t      sdv_firewall_t:channel connect;   # demo / bench
+allow sdv_firewall_t  sdv_egress_t:channel connect;     # ONLY egress path
+# Deliberately absent (each would be a privacy bypass):
+#   allow sdv_ecu_t       sdv_egress_t:channel connect;
+#   allow sdv_driver_ui_t sdv_egress_t:channel connect;
+#   allow sdv_test_t      sdv_egress_t:channel connect;
+#   allow sdv_egress_t    { sdv_firewall_t sdv_ecu_t sdv_driver_ui_t }:channel connect;
+
+# ---- abilities --------------------------------------------------------------------
+# Verified live under an immutable secure-mode policy (see docs/bench-logs/
+# secpol_live_enforcement.txt). Every dynamically linked process needs prot_exec +
+# map_fixed just to map its code: without them `on -T <type> <binary>` fails with EPERM.
+allow sdv_firewall_t self:ability {
+    prot_exec          # map executable code (ldqnx-64.so / libc)
+    map_fixed
+    pathspace          # resmgr_attach("/dev/sdv_fw/...")
+    public_channel     # channel reachable by ECUs / UI
+    priority           # SCHED_FIFO above the unprivileged max (63), if configured
+    mem_lock           # mlockall(): no page faults on the inspection path
+};
+allow sdv_egress_t self:ability {
+    prot_exec
+    map_fixed
+    public_channel     # name_attach under /dev/name/local (no pathspace needed)
+};
+# ECUs, the driver UI and the demo/bench need no privileges beyond loading code.
+allow { sdv_ecu_t sdv_driver_ui_t sdv_test_t } self:ability {
+    prot_exec
+    map_fixed
+};
+
+# ===== FILE: <reflexgate-checkout>/secpol/reflexgate.system.secpol =====
+# reflexgate.system.secpol - rules that reference the TARGET's own system-service
+# types. Append after the image's base policy (it must declare slogger_t), e.g.:
+#   cat base_system.secpol reflexgate.secpol [sdv_firewall.secpol] \
+#       reflexgate.system.secpol > merged.secpol && secpolcompile -o secpol.bin merged.secpol
+# Type names below are the ones `mkqnximage --secpol=...` uses (slogger_t = slogger2).
+allow { reflexgate_t rg_ai_t rg_pd_t } slogger_t:channel connect;   # slog2 audit log
+
+# ---- QPLMS stype (qplms/reflexgate.conf) -------------------------------------------
+# plms / plms_t__run are declared in qplms_base.secpol (include it once per image).
+# Let QPLMS start each component directly in its type and wait for /dev/reflexgate.
+# Live-verified in an immutable secure-mode image: docs/bench-logs/qplms_secpol_combined.txt
+allow { plms_t plms_t__run } self:ability { settypeid:rg_pd_t,rg_ai_t,reflexgate_t };
+allow { plms_t plms_t__run } reflexgate_t:channel connect;   # waitfor_pathname("/dev/reflexgate")
+
+# ===== FILE: <drivevault-checkout>/secpol/sdv_firewall.system.secpol =====
+# sdv_firewall.system.secpol - rules that reference the TARGET's own system-service
+# types. Append after the image's base policy (it must declare slogger_t and random_t).
+# Type names below are the ones `mkqnximage --secpol=...` uses.
+allow { sdv_firewall_t sdv_egress_t } slogger_t:channel connect;   # slog2 audit log
+allow sdv_firewall_t random_t:channel connect;                     # /dev/urandom pseudonym seed
+
+# ---- QPLMS stype (qplms/sdv_firewall.conf) -----------------------------------------
+# plms / plms_t__run are declared in qplms_base.secpol (include it once per image).
+# Let QPLMS start each component directly in its type and wait for /dev/sdv_fw/*.
+# Live-verified in an immutable secure-mode image: docs/bench-logs/qplms_secpol_combined.txt
+allow { plms_t plms_t__run } self:ability { settypeid:sdv_egress_t,sdv_firewall_t };
+allow { plms_t plms_t__run } sdv_firewall_t:channel connect;  # waitfor_attachname("/dev/sdv_fw/*")
+
+# ===== FILE: test_harness.secpol =====
+# test_harness.secpol - TEMP test image only (not in either repo): the serial console
+# shell (console_t, root) may start plms in plms_t, drive plmsctrl, launch clients in
+# their types with `on -T`, and run secpol_probe under every project type.
+allow console_t self:ability {
+    spawn
+    fork
+    prot_exec
+    pgrp
+    map_fixed
+    xprocess_query
+    channel_connect:devb_t,pipe_t,slogger_t,plms_t,reflexgate_t,sdv_firewall_t
+    settypeid:plms_t,rg_pd_t,rg_ai_t,reflexgate_t,rg_client_t,sdv_egress_t,sdv_firewall_t,sdv_test_t,sdv_ecu_t,sdv_driver_ui_t
+    plms/control
+    plms/query
+};
+

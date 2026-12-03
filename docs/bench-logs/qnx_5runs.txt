@@ -1,0 +1,77 @@
+# ReflexGate rg_bench -n 5000 on QNX 8.0 x86_64 QEMU/KVM guest (2 vCPU), reflexgate under QPLMS (rg_start.sh qplms)
+# date: 2026-12-01T14:41:19-07:00  QNX qnxqemu 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+
+===== RUN 1/5 =====
+rg_bench: mlockall refused (continuing)
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         8      12      21      79     294
+  devctl RTT            14      22      41     151     309
+  release->resp        179     206     266     485     819
+  deadline misses: router 0 (0.0000%)   release->response 0 (0.0000%)   ipc errors 0
+  authority: AI 100.00%  PD 0.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 0 ai_deaths 0 ai_envelope 0 quarantined 0 readmissions 0
+exit=0
+
+===== RUN 2/5 =====
+rg_bench: mlockall refused (continuing)
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         7      10      16      48     128
+  devctl RTT            13      18      31      99     303
+  release->resp        659     669     708     810    1025
+  deadline misses: router 0 (0.0000%)   release->response 2 (0.0400%)   ipc errors 0
+  authority: AI 100.00%  PD 0.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 0 ai_deaths 0 ai_envelope 0 quarantined 0 readmissions 0
+exit=0
+
+===== RUN 3/5 =====
+rg_bench: mlockall refused (continuing)
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         7       9      15      43      47
+  devctl RTT            13      18      28      80     122
+  release->resp        187     201     229     336     532
+  deadline misses: router 0 (0.0000%)   release->response 0 (0.0000%)   ipc errors 0
+  authority: AI 100.00%  PD 0.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 0 ai_deaths 0 ai_envelope 0 quarantined 0 readmissions 0
+exit=0
+
+===== RUN 4/5 =====
+rg_bench: mlockall refused (continuing)
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         7       9      15      43     225
+  devctl RTT            13      16      27      78     250
+  release->resp        277     287     922     943    3354
+  deadline misses: router 0 (0.0000%)   release->response 1 (0.0200%)   ipc errors 0
+  authority: AI 100.00%  PD 0.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 0 ai_deaths 0 ai_envelope 0 quarantined 0 readmissions 0
+exit=0
+
+===== RUN 5/5 =====
+rg_bench: mlockall refused (continuing)
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         8      11      22      46     247
+  devctl RTT            14      20      40      81     285
+  release->resp        401     423     478     559     671
+  deadline misses: router 0 (0.0000%)   release->response 0 (0.0000%)   ipc errors 0
+  authority: AI 100.00%  PD 0.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 0 ai_deaths 0 ai_envelope 0 quarantined 0 readmissions 0
+exit=0

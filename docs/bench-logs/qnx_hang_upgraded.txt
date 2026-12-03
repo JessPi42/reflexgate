@@ -1,0 +1,218 @@
+# ReflexGate on QNX 8.0 QEMU (x86_64, KVM): AI-hang re-probe fix (high-resolution timeouts + probe cap)
+# date: 2026-12-01T16:00:09-07:00   all runs under QPLMS (rg_start.sh qplms), rg_bench -n 5000 [-f hang], 1000 us period/deadline
+# Diagnosis: QNX 8.0 timers are tick-aligned (1 ms); ClockPeriod() cannot change that at runtime (ENOTSUP, see below).
+# Fix: reflexgate_d arms TIMER_TOLERANCE=1ns before each worker TimerTimeout (high-resolution timer) + caps AI re-probe timeout at 250 us.
+
+## ClockPeriod() on this image (root):
+set: Not supported
+tick 1000000 ns
+
+## A/B matrix, single run each, -f hang (A = previous behaviour)
+--- A  old   (-H 0 -p 0)   reflexgate_d args: -P 50 -H 0 -p 0
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: hang
+                       p50     p90     p99   p99.9     max   (us)
+  router service         6       7      13    1001    1022
+  devctl RTT            12      14      27    1011    1033
+  release->resp        954     990    1016    1948    1973
+  deadline misses: router 10 (0.2000%)   release->response 115 (2.3000%)   ipc errors 0
+  authority: AI 0.00%  PD 99.60%  SAFE_STOP 0.40%
+  router counters: ai_timeouts 20 ai_deaths 0 ai_envelope 0 quarantined 4980 readmissions 0
+rg_bench_exit=1
+requests        5000
+served          AI 0  PD 4980  SAFE_STOP 20
+AI faults       timeouts 20  deaths 0  envelope 0  errors 0  quarantined 4980
+PD faults       timeouts 20  deaths 0  envelope 0  errors 0
+safety stops    20   clamped 269   readmissions 0
+deadline misses 10   max latency 1022 us   last 6 us
+--- B  probe cap only (-H 0 -p 250)   reflexgate_d args: -P 50 -H 0 -p 250
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: hang
+                       p50     p90     p99   p99.9     max   (us)
+  router service         6       8      19    1000    1025
+  devctl RTT            12      17      38    1010    1035
+  release->resp        925     983    1023    1887    1963
+  deadline misses: router 9 (0.1800%)   release->response 104 (2.0800%)   ipc errors 0
+  authority: AI 0.00%  PD 99.60%  SAFE_STOP 0.40%
+  router counters: ai_timeouts 20 ai_deaths 0 ai_envelope 0 quarantined 4980 readmissions 0
+rg_bench_exit=1
+requests        5000
+served          AI 0  PD 4980  SAFE_STOP 20
+AI faults       timeouts 20  deaths 0  envelope 0  errors 0  quarantined 4980
+PD faults       timeouts 20  deaths 0  envelope 0  errors 0
+safety stops    20   clamped 268   readmissions 0
+deadline misses 9   max latency 1025 us   last 10 us
+--- C  HRT only (-H 1 -p 0)   reflexgate_d args: -P 50 -H 1 -p 0
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: hang
+                       p50     p90     p99   p99.9     max   (us)
+  router service         6       7      15     587     646
+  devctl RTT            12      15      29     596     657
+  release->resp        368     374     437     951    1057
+  deadline misses: router 0 (0.0000%)   release->response 2 (0.0400%)   ipc errors 0
+  authority: AI 0.00%  PD 100.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 20 ai_deaths 0 ai_envelope 0 quarantined 4980 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 0  PD 5000  SAFE_STOP 0
+AI faults       timeouts 20  deaths 0  envelope 0  errors 0  quarantined 4980
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 0   readmissions 0
+deadline misses 0   max latency 646 us   last 5 us
+--- D  NEW default (-H 1 -p 250)   reflexgate_d args: -P 50
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: hang
+                       p50     p90     p99   p99.9     max   (us)
+  router service         6       9      24     320     378
+  devctl RTT            12      19      47     337     393
+  release->resp         76      93     156     405     464
+  deadline misses: router 0 (0.0000%)   release->response 0 (0.0000%)   ipc errors 0
+  authority: AI 0.00%  PD 100.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 20 ai_deaths 0 ai_envelope 0 quarantined 4980 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 0  PD 5000  SAFE_STOP 0
+AI faults       timeouts 20  deaths 0  envelope 0  errors 0  quarantined 4980
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 0   readmissions 0
+deadline misses 0   max latency 378 us   last 11 us
+
+## NEW default, -f hang, repeat 1 of 3
+Dec 01 23:11:26.688          reflexgate_d.14880810                 main      0  up: /dev/reflexgate prio=50 ai=reflexgate_ai pd=reflexgate_pd reserve=150us ai_share=60% quarantine=250ms probation=50 probe=250us hrt=on faults=enabled
+Dec 01 23:11:36.294          reflexgate_d.15200298                 main      0  up: /dev/reflexgate prio=50 ai=reflexgate_ai pd=reflexgate_pd reserve=150us ai_share=60% quarantine=250ms probation=50 probe=250us hrt=on faults=enabled
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: hang
+                       p50     p90     p99   p99.9     max   (us)
+  router service         6       9      20     327     389
+  devctl RTT            12      19      42     338     404
+  release->resp        390     408     456     724     807
+  deadline misses: router 0 (0.0000%)   release->response 0 (0.0000%)   ipc errors 0
+  authority: AI 0.00%  PD 100.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 20 ai_deaths 0 ai_envelope 0 quarantined 4980 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 0  PD 5000  SAFE_STOP 0
+AI faults       timeouts 20  deaths 0  envelope 0  errors 0  quarantined 4980
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 0   readmissions 0
+deadline misses 0   max latency 389 us   last 6 us
+
+## NEW default, -f hang, repeat 2 of 3
+Dec 01 23:11:36.294          reflexgate_d.15200298                 main      0  up: /dev/reflexgate prio=50 ai=reflexgate_ai pd=reflexgate_pd reserve=150us ai_share=60% quarantine=250ms probation=50 probe=250us hrt=on faults=enabled
+Dec 01 23:11:45.808          reflexgate_d.15519786                 main      0  up: /dev/reflexgate prio=50 ai=reflexgate_ai pd=reflexgate_pd reserve=150us ai_share=60% quarantine=250ms probation=50 probe=250us hrt=on faults=enabled
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: hang
+                       p50     p90     p99   p99.9     max   (us)
+  router service         6       8      67     332     380
+  devctl RTT            12      17     124     344     466
+  release->resp        280     298     459     627  134981
+  deadline misses: router 0 (0.0000%)   release->response 1 (0.0200%)   ipc errors 0
+  authority: AI 0.00%  PD 100.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 20 ai_deaths 0 ai_envelope 0 quarantined 4980 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 0  PD 5000  SAFE_STOP 0
+AI faults       timeouts 20  deaths 0  envelope 0  errors 0  quarantined 4980
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 0   readmissions 0
+deadline misses 0   max latency 380 us   last 6 us
+
+## NEW default, -f hang, repeat 3 of 3
+Dec 01 23:11:45.808          reflexgate_d.15519786                 main      0  up: /dev/reflexgate prio=50 ai=reflexgate_ai pd=reflexgate_pd reserve=150us ai_share=60% quarantine=250ms probation=50 probe=250us hrt=on faults=enabled
+Dec 01 23:11:55.453          reflexgate_d.15839274                 main      0  up: /dev/reflexgate prio=50 ai=reflexgate_ai pd=reflexgate_pd reserve=150us ai_share=60% quarantine=250ms probation=50 probe=250us hrt=on faults=enabled
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: hang
+                       p50     p90     p99   p99.9     max   (us)
+  router service         6       7      13     317     327
+  devctl RTT            12      15      25     326     336
+  release->resp         66      72     101     381     394
+  deadline misses: router 0 (0.0000%)   release->response 0 (0.0000%)   ipc errors 0
+  authority: AI 0.00%  PD 100.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 20 ai_deaths 0 ai_envelope 0 quarantined 4980 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 0  PD 5000  SAFE_STOP 0
+AI faults       timeouts 20  deaths 0  envelope 0  errors 0  quarantined 4980
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 0   readmissions 0
+deadline misses 0   max latency 327 us   last 6 us
+
+## NEW default, NOMINAL (no fault), repeat 1 of 3
+Dec 01 23:11:55.453          reflexgate_d.15839274                 main      0  up: /dev/reflexgate prio=50 ai=reflexgate_ai pd=reflexgate_pd reserve=150us ai_share=60% quarantine=250ms probation=50 probe=250us hrt=on faults=enabled
+Dec 01 23:12:04.936          reflexgate_d.16240682                 main      0  up: /dev/reflexgate prio=50 ai=reflexgate_ai pd=reflexgate_pd reserve=150us ai_share=60% quarantine=250ms probation=50 probe=250us hrt=on faults=enabled
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         8       9      18      38      50
+  devctl RTT            14      17      32      75     101
+  release->resp        485     492     535     695     767
+  deadline misses: router 0 (0.0000%)   release->response 0 (0.0000%)   ipc errors 0
+  authority: AI 100.00%  PD 0.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 0 ai_deaths 0 ai_envelope 0 quarantined 0 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 5000  PD 0  SAFE_STOP 0
+AI faults       timeouts 0  deaths 0  envelope 0  errors 0  quarantined 0
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 390   readmissions 0
+deadline misses 0   max latency 50 us   last 8 us
+
+## NEW default, NOMINAL (no fault), repeat 2 of 3
+Dec 01 23:12:04.936          reflexgate_d.16240682                 main      0  up: /dev/reflexgate prio=50 ai=reflexgate_ai pd=reflexgate_pd reserve=150us ai_share=60% quarantine=250ms probation=50 probe=250us hrt=on faults=enabled
+Dec 01 23:12:14.468          reflexgate_d.16560170                 main      0  up: /dev/reflexgate prio=50 ai=reflexgate_ai pd=reflexgate_pd reserve=150us ai_share=60% quarantine=250ms probation=50 probe=250us hrt=on faults=enabled
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         8       9      14      36     254
+  devctl RTT            14      16      25      66     260
+  release->resp        363     369     401     498     643
+  deadline misses: router 0 (0.0000%)   release->response 0 (0.0000%)   ipc errors 0
+  authority: AI 100.00%  PD 0.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 0 ai_deaths 0 ai_envelope 0 quarantined 0 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 5000  PD 0  SAFE_STOP 0
+AI faults       timeouts 0  deaths 0  envelope 0  errors 0  quarantined 0
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 390   readmissions 0
+deadline misses 0   max latency 254 us   last 9 us
+
+## NEW default, NOMINAL (no fault), repeat 3 of 3
+Dec 01 23:12:14.468          reflexgate_d.16560170                 main      0  up: /dev/reflexgate prio=50 ai=reflexgate_ai pd=reflexgate_pd reserve=150us ai_share=60% quarantine=250ms probation=50 probe=250us hrt=on faults=enabled
+Dec 01 23:12:23.972          reflexgate_d.16879658                 main      0  up: /dev/reflexgate prio=50 ai=reflexgate_ai pd=reflexgate_pd reserve=150us ai_share=60% quarantine=250ms probation=50 probe=250us hrt=on faults=enabled
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         8      14      27      60     287
+  devctl RTT            15      25      52      98     298
+  release->resp        591     677     967    1024    1165
+  deadline misses: router 0 (0.0000%)   release->response 6 (0.1200%)   ipc errors 0
+  authority: AI 100.00%  PD 0.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 0 ai_deaths 0 ai_envelope 0 quarantined 0 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 5000  PD 0  SAFE_STOP 0
+AI faults       timeouts 0  deaths 0  envelope 0  errors 0  quarantined 0
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 390   readmissions 0
+deadline misses 0   max latency 287 us   last 9 us
+
+## OLD behaviour, NOMINAL for comparison (-H 0 -p 0)
+Dec 01 23:12:23.972          reflexgate_d.16879658                 main      0  up: /dev/reflexgate prio=50 ai=reflexgate_ai pd=reflexgate_pd reserve=150us ai_share=60% quarantine=250ms probation=50 probe=250us hrt=on faults=enabled
+Dec 01 23:12:33.492          reflexgate_d.17207338                 main*     0  up: /dev/reflexgate prio=50 ai=reflexgate_ai pd=reflexgate_pd reserve=150us ai_share=60% quarantine=250ms probation=50 probe=0us hrt=off faults=enabled
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         7       9      16      46      98
+  devctl RTT            13      16      29      85     232
+  release->resp        233     264     838     895   32595
+  deadline misses: router 0 (0.0000%)   release->response 1 (0.0200%)   ipc errors 0
+  authority: AI 100.00%  PD 0.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 0 ai_deaths 0 ai_envelope 0 quarantined 0 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 5000  PD 0  SAFE_STOP 0
+AI faults       timeouts 0  deaths 0  envelope 0  errors 0  quarantined 0
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 390   readmissions 0
+deadline misses 0   max latency 98 us   last 7 us

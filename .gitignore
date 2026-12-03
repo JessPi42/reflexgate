@@ -1,0 +1,24 @@
+# build output (rebuilt by make / make host / make secpol / make qnxcheck)
+bin/x86_64/*
+bin/aarch64le/*
+!bin/x86_64/.gitkeep
+!bin/aarch64le/.gitkeep
+bin/host/
+bin/secpol/
+bin/qnxcheck/
+*.o
+*.csv
+# generated at run time by scripts/rg_start.sh
+reflexgate.run.conf
+
+# local-only files
+/.cici/
+/results/
+/tmp/
+__pycache__/
+.env
+.env.*
+*.zip
+*.tar.gz
+/docs/OBS_DEMO_GUIDE.md
+/docs/DEMO_SCRIPT.md

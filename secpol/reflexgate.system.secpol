@@ -1,0 +1,13 @@
+# reflexgate.system.secpol - rules that reference the TARGET's own system-service
+# types. Append after the image's base policy (it must declare slogger_t), e.g.:
+#   cat base_system.secpol reflexgate.secpol [sdv_firewall.secpol] \
+#       reflexgate.system.secpol > merged.secpol && secpolcompile -o secpol.bin merged.secpol
+# Type names below are the ones `mkqnximage --secpol=...` uses (slogger_t = slogger2).
+allow { reflexgate_t rg_ai_t rg_pd_t } slogger_t:channel connect;   # slog2 audit log
+
+# ---- QPLMS stype (qplms/reflexgate.conf) -------------------------------------------
+# plms / plms_t__run are declared in qplms_base.secpol (include it once per image).
+# Let QPLMS start each component directly in its type and wait for /dev/reflexgate.
+# Live-verified in an immutable secure-mode image: docs/bench-logs/qplms_secpol_combined.txt
+allow { plms_t plms_t__run } self:ability { settypeid:rg_pd_t,rg_ai_t,reflexgate_t };
+allow { plms_t plms_t__run } reflexgate_t:channel connect;   # waitfor_pathname("/dev/reflexgate")

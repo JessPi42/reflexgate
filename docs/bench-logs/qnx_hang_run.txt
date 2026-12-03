@@ -1,0 +1,21 @@
+# ReflexGate rg_bench -n 5000 -f hang on QNX 8.0 (single run, after the 5 normal runs; AI worker injected to hang)
+# date: 2026-12-01T14:41:45-07:00
+rg_bench: mlockall refused (continuing)
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: hang
+                       p50     p90     p99   p99.9     max   (us)
+  router service         6       7      18    1000    1002
+  devctl RTT            12      16      37    1009    1013
+  release->resp        945     988    1020    1938    1962
+  deadline misses: router 7 (0.1400%)   release->response 114 (2.2800%)   ipc errors 0
+  authority: AI 0.00%  PD 99.60%  SAFE_STOP 0.40%
+  router counters: ai_timeouts 20 ai_deaths 0 ai_envelope 0 quarantined 4980 readmissions 0
+exit=1
+requests        5000
+served          AI 0  PD 4980  SAFE_STOP 20
+AI faults       timeouts 20  deaths 0  envelope 0  errors 0  quarantined 4980
+PD faults       timeouts 20  deaths 0  envelope 0  errors 0
+safety stops    20   clamped 269   readmissions 0
+deadline misses 7   max latency 1002 us   last 5 us
