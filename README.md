@@ -346,6 +346,21 @@ Three more runs of D gave router max 389, 380 and 327 µs, with 0 router misses 
 every run. One of those runs had a single release → response miss: one 134,981 µs outlier on the
 client side. Its cause was not identified.
 
+### December 3 KVM recheck
+
+The [recheck transcript](docs/bench-logs/qnx_kvm_recheck_2026-12-03.txt) records two workloads on
+QNX 8.0.0 in QEMU/KVM with two vCPUs and screen capture off:
+
+| Workload | Router deadline misses | Slowest router service | Scheduled release → response |
+|---|---:|---:|---|
+| Default 1 kHz benchmark, 15,000 nominal cycles and 20,000 AI-hang cycles | 0 / 35,000 | 600 µs | 10 misses, 1,243 µs max |
+| Full nine-scene simulated fault demo, 41,926 cycles at 500 Hz | 195 / 41,926 | 22,730 µs | — |
+
+Both workloads used a 1,000 µs router deadline. The nine-scene demo reports client IPC round-trip
+time and recorded zero unsafe simulated commands and zero IPC errors. Its `SAFE` verdict allows
+deadline misses. A hard end-to-end deadline would require target-hardware evidence and worst-case
+timing analysis for the intended workload and faults.
+
 ### QPLMS + immutable secpol, kernel-enforced
 
 Logs: [`qplms_secpol_combined.txt`](docs/bench-logs/qplms_secpol_combined.txt) and
@@ -451,6 +466,8 @@ doesn't measure QNX message passing or real-time behaviour. Its numbers
   configurations and the software-emulated demo recorded router-service misses. Scheduled
   release → response also includes client wake-up delay. The logs report 3 misses in the earlier
   25,000-request set, 6 in one later 5,000-request nominal run, and a 134,981 µs outlier in one hang run.
+  The [December 3 KVM recheck](#december-3-kvm-recheck) also recorded router-service misses in the
+  full scripted fault demo.
 * **The secpol policy is verified, but the image setup is manual.** The project rules are
   hand-written and verified under enforcement. The rules for stock system services come from
   `secpolgenerate` on your own image, and you build the secure image with `mkqnximage`.

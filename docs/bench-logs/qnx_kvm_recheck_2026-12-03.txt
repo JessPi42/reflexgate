@@ -1,0 +1,534 @@
+# ReflexGate December 3, 2026 KVM recheck
+# Source commit: cab324903c6983d6de5e48f48712de9ce002a2dc
+# QNX 8.0.0 x86_64 Quick Start, QEMU/KVM, two vCPUs, 2,048 MiB, QPLMS, no screen capture.
+# Performance guest had policy id:0. Times below are VM observations.
+# Benchmarks: rg_bench -n 5000 -f none|hang. The daemon arguments are printed per run.
+# Scripted demo: rg_sim_demo -H -s followed by rg_ctl stats and rg_ctl audit.
+
+## Benchmarks
+=== 2026-12-03T17:13:29-07:00 | nominal default 1/3 | daemon args -P 50 ===
+[qplms] plms  -s reflexgate /tmp/reflexgate/reflexgate.conf
+plmsctrl: 	 component             	 status               	 pid 
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 1515552 
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 1515551 
+plmsctrl: 	 reflexgate_d          	 STARTED              	 1515553 
+nrw-rw-rw-  1 root root 0 2026-12-04 00:13 /dev/name/local/reflexgate_ai
+nrw-rw-rw-  1 root root 0 2026-12-04 00:13 /dev/name/local/reflexgate_pd
+nrw-rw-rw-  1 root root 0 2026-12-04 00:13 /dev/reflexgate
+
+seq=0 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=66 rtt_us=72 worker_us=7 met=1 v=[+0.050 +0.050] grip=8.2 clamps=0x02
+seq=1 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=36 rtt_us=45 worker_us=2 met=1 v=[+0.100 +0.059] grip=8.2 clamps=0x02
+seq=2 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=34 rtt_us=43 worker_us=2 met=1 v=[+0.150 +0.059] grip=8.2 clamps=0x02
+
+ReflexGate is up (qplms). As a normal user (no sudo):
+  /tmp/reflexgate/rg_sim_demo          # live dashboard (keys at the bottom)
+  /tmp/reflexgate/rg_sim_demo -s       # scripted 9-scene walkthrough for the video
+  /tmp/reflexgate/rg_bench -n 20000    # p50/p99/p99.9/max under full CPU load
+  /tmp/reflexgate/rg_ctl stats ; /tmp/reflexgate/rg_ctl audit
+  slog2info -b reflexgate_d    # authority / safety audit log
+Stop: sudo sh /tmp/reflexgate/rg_stop.sh
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         8       9      15      31      42
+  devctl RTT            14      16      26      57      84
+  release->resp        124     130     163     358     488
+  deadline misses: router 0 (0.0000%)   release->response 0 (0.0000%)   ipc errors 0
+  authority: AI 100.00%  PD 0.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 0 ai_deaths 0 ai_envelope 0 quarantined 0 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 5000  PD 0  SAFE_STOP 0
+AI faults       timeouts 0  deaths 0  envelope 0  errors 0  quarantined 0
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 390   readmissions 0
+deadline misses 0   max latency 42 us   last 7 us
+[qplms] plmsctrl stop reflexgate ; plmsctrl shutdown
+plmsctrl: command successful
+plmsctrl: command successful
+[ok] ReflexGate stopped
+
+=== 2026-12-03T17:13:38-07:00 | nominal default 2/3 | daemon args -P 50 ===
+[qplms] plms  -s reflexgate /tmp/reflexgate/reflexgate.conf
+plmsctrl: 	 component             	 status               	 pid 
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 1855520 
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 1855519 
+plmsctrl: 	 reflexgate_d          	 STARTED              	 1855521 
+nrw-rw-rw-  1 root root 0 2026-12-04 00:13 /dev/name/local/reflexgate_ai
+nrw-rw-rw-  1 root root 0 2026-12-04 00:13 /dev/name/local/reflexgate_pd
+nrw-rw-rw-  1 root root 0 2026-12-04 00:13 /dev/reflexgate
+
+seq=0 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=58 rtt_us=64 worker_us=6 met=1 v=[+0.050 +0.050] grip=8.2 clamps=0x02
+seq=1 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=27 rtt_us=36 worker_us=2 met=1 v=[+0.100 +0.059] grip=8.2 clamps=0x02
+seq=2 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=27 rtt_us=34 worker_us=2 met=1 v=[+0.150 +0.059] grip=8.2 clamps=0x02
+
+ReflexGate is up (qplms). As a normal user (no sudo):
+  /tmp/reflexgate/rg_sim_demo          # live dashboard (keys at the bottom)
+  /tmp/reflexgate/rg_sim_demo -s       # scripted 9-scene walkthrough for the video
+  /tmp/reflexgate/rg_bench -n 20000    # p50/p99/p99.9/max under full CPU load
+  /tmp/reflexgate/rg_ctl stats ; /tmp/reflexgate/rg_ctl audit
+  slog2info -b reflexgate_d    # authority / safety audit log
+Stop: sudo sh /tmp/reflexgate/rg_stop.sh
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         8       9      17      37     124
+  devctl RTT            14      17      33      79     186
+  release->resp        424     478     741     764    1243
+  deadline misses: router 0 (0.0000%)   release->response 2 (0.0400%)   ipc errors 0
+  authority: AI 100.00%  PD 0.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 0 ai_deaths 0 ai_envelope 0 quarantined 0 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 5000  PD 0  SAFE_STOP 0
+AI faults       timeouts 0  deaths 0  envelope 0  errors 0  quarantined 0
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 390   readmissions 0
+deadline misses 0   max latency 124 us   last 9 us
+[qplms] plmsctrl stop reflexgate ; plmsctrl shutdown
+plmsctrl: command successful
+plmsctrl: command successful
+[ok] ReflexGate stopped
+
+=== 2026-12-03T17:13:44-07:00 | nominal default 3/3 | daemon args -P 50 ===
+[qplms] plms  -s reflexgate /tmp/reflexgate/reflexgate.conf
+plmsctrl: 	 component             	 status               	 pid 
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 2195488 
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 2195487 
+plmsctrl: 	 reflexgate_d          	 STARTED              	 2195489 
+nrw-rw-rw-  1 root root 0 2026-12-04 00:13 /dev/name/local/reflexgate_ai
+nrw-rw-rw-  1 root root 0 2026-12-04 00:13 /dev/name/local/reflexgate_pd
+nrw-rw-rw-  1 root root 0 2026-12-04 00:13 /dev/reflexgate
+
+seq=0 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=63 rtt_us=68 worker_us=7 met=1 v=[+0.050 +0.050] grip=8.2 clamps=0x02
+seq=1 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=11 rtt_us=19 worker_us=2 met=1 v=[+0.100 +0.059] grip=8.2 clamps=0x02
+seq=2 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=33 rtt_us=45 worker_us=2 met=1 v=[+0.150 +0.059] grip=8.2 clamps=0x02
+
+ReflexGate is up (qplms). As a normal user (no sudo):
+  /tmp/reflexgate/rg_sim_demo          # live dashboard (keys at the bottom)
+  /tmp/reflexgate/rg_sim_demo -s       # scripted 9-scene walkthrough for the video
+  /tmp/reflexgate/rg_bench -n 20000    # p50/p99/p99.9/max under full CPU load
+  /tmp/reflexgate/rg_ctl stats ; /tmp/reflexgate/rg_ctl audit
+  slog2info -b reflexgate_d    # authority / safety audit log
+Stop: sudo sh /tmp/reflexgate/rg_stop.sh
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: none
+                       p50     p90     p99   p99.9     max   (us)
+  router service         8       9      15      46     205
+  devctl RTT            14      17      28      88     369
+  release->resp        714     755     828    1026    1066
+  deadline misses: router 0 (0.0000%)   release->response 7 (0.1400%)   ipc errors 0
+  authority: AI 100.00%  PD 0.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 0 ai_deaths 0 ai_envelope 0 quarantined 0 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 5000  PD 0  SAFE_STOP 0
+AI faults       timeouts 0  deaths 0  envelope 0  errors 0  quarantined 0
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 390   readmissions 0
+deadline misses 0   max latency 205 us   last 9 us
+[qplms] plmsctrl stop reflexgate ; plmsctrl shutdown
+plmsctrl: command successful
+plmsctrl: command successful
+[ok] ReflexGate stopped
+
+=== 2026-12-03T17:13:53-07:00 | AI hang default 1/4 | daemon args -P 50 ===
+[qplms] plms  -s reflexgate /tmp/reflexgate/reflexgate.conf
+plmsctrl: 	 component             	 status               	 pid 
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 2535456 
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 2535455 
+plmsctrl: 	 reflexgate_d          	 STARTED              	 2535457 
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/name/local/reflexgate_ai
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/name/local/reflexgate_pd
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/reflexgate
+
+seq=0 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=74 rtt_us=80 worker_us=6 met=1 v=[+0.050 +0.050] grip=8.2 clamps=0x02
+seq=1 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=12 rtt_us=49 worker_us=2 met=1 v=[+0.100 +0.059] grip=8.2 clamps=0x02
+seq=2 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=10 rtt_us=44 worker_us=2 met=1 v=[+0.150 +0.059] grip=8.2 clamps=0x02
+
+ReflexGate is up (qplms). As a normal user (no sudo):
+  /tmp/reflexgate/rg_sim_demo          # live dashboard (keys at the bottom)
+  /tmp/reflexgate/rg_sim_demo -s       # scripted 9-scene walkthrough for the video
+  /tmp/reflexgate/rg_bench -n 20000    # p50/p99/p99.9/max under full CPU load
+  /tmp/reflexgate/rg_ctl stats ; /tmp/reflexgate/rg_ctl audit
+  slog2info -b reflexgate_d    # authority / safety audit log
+Stop: sudo sh /tmp/reflexgate/rg_stop.sh
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: hang
+                       p50     p90     p99   p99.9     max   (us)
+  router service         6       7      13     318     600
+  devctl RTT            12      13      26     328     610
+  release->resp        422     426     456     735    1022
+  deadline misses: router 0 (0.0000%)   release->response 1 (0.0200%)   ipc errors 0
+  authority: AI 0.00%  PD 100.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 20 ai_deaths 0 ai_envelope 0 quarantined 4980 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 0  PD 5000  SAFE_STOP 0
+AI faults       timeouts 20  deaths 0  envelope 0  errors 0  quarantined 4980
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 0   readmissions 0
+deadline misses 0   max latency 600 us   last 6 us
+[qplms] plmsctrl stop reflexgate ; plmsctrl shutdown
+plmsctrl: command successful
+plmsctrl: command successful
+[ok] ReflexGate stopped
+
+=== 2026-12-03T17:14:02-07:00 | AI hang default 2/4 | daemon args -P 50 ===
+[qplms] plms  -s reflexgate /tmp/reflexgate/reflexgate.conf
+plmsctrl: 	 component             	 status               	 pid 
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 2875424 
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 2875423 
+plmsctrl: 	 reflexgate_d          	 STARTED              	 2875425 
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/name/local/reflexgate_ai
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/name/local/reflexgate_pd
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/reflexgate
+
+seq=0 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=111 rtt_us=144 worker_us=7 met=1 v=[+0.050 +0.050] grip=8.2 clamps=0x02
+seq=1 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=28 rtt_us=38 worker_us=2 met=1 v=[+0.100 +0.059] grip=8.2 clamps=0x02
+seq=2 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=33 rtt_us=41 worker_us=2 met=1 v=[+0.150 +0.059] grip=8.2 clamps=0x02
+
+ReflexGate is up (qplms). As a normal user (no sudo):
+  /tmp/reflexgate/rg_sim_demo          # live dashboard (keys at the bottom)
+  /tmp/reflexgate/rg_sim_demo -s       # scripted 9-scene walkthrough for the video
+  /tmp/reflexgate/rg_bench -n 20000    # p50/p99/p99.9/max under full CPU load
+  /tmp/reflexgate/rg_ctl stats ; /tmp/reflexgate/rg_ctl audit
+  slog2info -b reflexgate_d    # authority / safety audit log
+Stop: sudo sh /tmp/reflexgate/rg_stop.sh
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: hang
+                       p50     p90     p99   p99.9     max   (us)
+  router service         6       7      13     325     339
+  devctl RTT            12      14      26     334     352
+  release->resp        140     145     194     463     489
+  deadline misses: router 0 (0.0000%)   release->response 0 (0.0000%)   ipc errors 0
+  authority: AI 0.00%  PD 100.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 20 ai_deaths 0 ai_envelope 0 quarantined 4980 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 0  PD 5000  SAFE_STOP 0
+AI faults       timeouts 20  deaths 0  envelope 0  errors 0  quarantined 4980
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 0   readmissions 0
+deadline misses 0   max latency 339 us   last 6 us
+[qplms] plmsctrl stop reflexgate ; plmsctrl shutdown
+plmsctrl: command successful
+plmsctrl: command successful
+[ok] ReflexGate stopped
+
+=== 2026-12-03T17:14:11-07:00 | AI hang default 3/4 | daemon args -P 50 ===
+[qplms] plms  -s reflexgate /tmp/reflexgate/reflexgate.conf
+plmsctrl: 	 component             	 status               	 pid 
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 3215392 
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 3215391 
+plmsctrl: 	 reflexgate_d          	 STARTED              	 3215393 
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/name/local/reflexgate_ai
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/name/local/reflexgate_pd
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/reflexgate
+
+seq=0 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=64 rtt_us=69 worker_us=6 met=1 v=[+0.050 +0.050] grip=8.2 clamps=0x02
+seq=1 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=34 rtt_us=46 worker_us=4 met=1 v=[+0.100 +0.059] grip=8.2 clamps=0x02
+seq=2 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=32 rtt_us=44 worker_us=3 met=1 v=[+0.150 +0.059] grip=8.2 clamps=0x02
+
+ReflexGate is up (qplms). As a normal user (no sudo):
+  /tmp/reflexgate/rg_sim_demo          # live dashboard (keys at the bottom)
+  /tmp/reflexgate/rg_sim_demo -s       # scripted 9-scene walkthrough for the video
+  /tmp/reflexgate/rg_bench -n 20000    # p50/p99/p99.9/max under full CPU load
+  /tmp/reflexgate/rg_ctl stats ; /tmp/reflexgate/rg_ctl audit
+  slog2info -b reflexgate_d    # authority / safety audit log
+Stop: sudo sh /tmp/reflexgate/rg_stop.sh
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: hang
+                       p50     p90     p99   p99.9     max   (us)
+  router service         6       9      20     322     398
+  devctl RTT            13      18      43     331     412
+  release->resp        346     358     436     677     772
+  deadline misses: router 0 (0.0000%)   release->response 0 (0.0000%)   ipc errors 0
+  authority: AI 0.00%  PD 100.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 20 ai_deaths 0 ai_envelope 0 quarantined 4980 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 0  PD 5000  SAFE_STOP 0
+AI faults       timeouts 20  deaths 0  envelope 0  errors 0  quarantined 4980
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 0   readmissions 0
+deadline misses 0   max latency 398 us   last 6 us
+[qplms] plmsctrl stop reflexgate ; plmsctrl shutdown
+plmsctrl: command successful
+plmsctrl: command successful
+[ok] ReflexGate stopped
+
+=== 2026-12-03T17:14:20-07:00 | AI hang default 4/4 | daemon args -P 50 ===
+[qplms] plms  -s reflexgate /tmp/reflexgate/reflexgate.conf
+plmsctrl: 	 component             	 status               	 pid 
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 3555360 
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 3555359 
+plmsctrl: 	 reflexgate_d          	 STARTED              	 3555361 
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/name/local/reflexgate_ai
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/name/local/reflexgate_pd
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/reflexgate
+
+seq=0 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=64 rtt_us=71 worker_us=7 met=1 v=[+0.050 +0.050] grip=8.2 clamps=0x02
+seq=1 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=30 rtt_us=40 worker_us=3 met=1 v=[+0.100 +0.059] grip=8.2 clamps=0x02
+seq=2 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=12 rtt_us=21 worker_us=2 met=1 v=[+0.150 +0.059] grip=8.2 clamps=0x02
+
+ReflexGate is up (qplms). As a normal user (no sudo):
+  /tmp/reflexgate/rg_sim_demo          # live dashboard (keys at the bottom)
+  /tmp/reflexgate/rg_sim_demo -s       # scripted 9-scene walkthrough for the video
+  /tmp/reflexgate/rg_bench -n 20000    # p50/p99/p99.9/max under full CPU load
+  /tmp/reflexgate/rg_ctl stats ; /tmp/reflexgate/rg_ctl audit
+  slog2info -b reflexgate_d    # authority / safety audit log
+Stop: sudo sh /tmp/reflexgate/rg_stop.sh
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: hang
+                       p50     p90     p99   p99.9     max   (us)
+  router service         6       7      16     326     417
+  devctl RTT            12      15      31     336     427
+  release->resp        426     433     531     779     882
+  deadline misses: router 0 (0.0000%)   release->response 0 (0.0000%)   ipc errors 0
+  authority: AI 0.00%  PD 100.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 20 ai_deaths 0 ai_envelope 0 quarantined 4980 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 0  PD 5000  SAFE_STOP 0
+AI faults       timeouts 20  deaths 0  envelope 0  errors 0  quarantined 4980
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 0   readmissions 0
+deadline misses 0   max latency 417 us   last 6 us
+[qplms] plmsctrl stop reflexgate ; plmsctrl shutdown
+plmsctrl: command successful
+plmsctrl: command successful
+[ok] ReflexGate stopped
+
+=== 2026-12-03T17:14:26-07:00 | AI hang, A: normal timer and no cap | daemon args -P 50 -H 0 -p 0 ===
+[qplms] plms  -s reflexgate /tmp/reflexgate/reflexgate.run.conf
+plmsctrl: 	 component             	 status               	 pid 
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 3903519 
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 3903520 
+plmsctrl: 	 reflexgate_d          	 STARTED              	 3903521 
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/name/local/reflexgate_ai
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/name/local/reflexgate_pd
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/reflexgate
+
+seq=0 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=56 rtt_us=61 worker_us=6 met=1 v=[+0.050 +0.050] grip=8.2 clamps=0x02
+seq=1 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=6 rtt_us=13 worker_us=2 met=1 v=[+0.100 +0.059] grip=8.2 clamps=0x02
+seq=2 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=34 rtt_us=43 worker_us=2 met=1 v=[+0.150 +0.059] grip=8.2 clamps=0x02
+
+ReflexGate is up (qplms). As a normal user (no sudo):
+  /tmp/reflexgate/rg_sim_demo          # live dashboard (keys at the bottom)
+  /tmp/reflexgate/rg_sim_demo -s       # scripted 9-scene walkthrough for the video
+  /tmp/reflexgate/rg_bench -n 20000    # p50/p99/p99.9/max under full CPU load
+  /tmp/reflexgate/rg_ctl stats ; /tmp/reflexgate/rg_ctl audit
+  slog2info -b reflexgate_d    # authority / safety audit log
+Stop: sudo sh /tmp/reflexgate/rg_stop.sh
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: hang
+                       p50     p90     p99   p99.9     max   (us)
+  router service         6       8      18    1001    1027
+  devctl RTT            12      16      39    1010    1036
+  release->resp        943     986    1023    1921    1993
+  deadline misses: router 10 (0.2000%)   release->response 111 (2.2200%)   ipc errors 0
+  authority: AI 0.00%  PD 99.60%  SAFE_STOP 0.40%
+  router counters: ai_timeouts 20 ai_deaths 0 ai_envelope 0 quarantined 4980 readmissions 0
+rg_bench_exit=1
+requests        5000
+served          AI 0  PD 4980  SAFE_STOP 20
+AI faults       timeouts 20  deaths 0  envelope 0  errors 0  quarantined 4980
+PD faults       timeouts 20  deaths 0  envelope 0  errors 0
+safety stops    20   clamped 268   readmissions 0
+deadline misses 10   max latency 1027 us   last 6 us
+[qplms] plmsctrl stop reflexgate ; plmsctrl shutdown
+plmsctrl: command successful
+plmsctrl: command successful
+[ok] ReflexGate stopped
+
+=== 2026-12-03T17:14:35-07:00 | AI hang, B: normal timer and 250 us cap | daemon args -P 50 -H 0 -p 250 ===
+[qplms] plms  -s reflexgate /tmp/reflexgate/reflexgate.run.conf
+plmsctrl: 	 component             	 status               	 pid 
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 4251680 
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 4251679 
+plmsctrl: 	 reflexgate_d          	 STARTED              	 4251681 
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/name/local/reflexgate_ai
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/name/local/reflexgate_pd
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/reflexgate
+
+seq=0 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=61 rtt_us=85 worker_us=8 met=1 v=[+0.050 +0.050] grip=8.2 clamps=0x02
+seq=1 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=31 rtt_us=42 worker_us=3 met=1 v=[+0.100 +0.059] grip=8.2 clamps=0x02
+seq=2 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=11 rtt_us=20 worker_us=2 met=1 v=[+0.150 +0.059] grip=8.2 clamps=0x02
+
+ReflexGate is up (qplms). As a normal user (no sudo):
+  /tmp/reflexgate/rg_sim_demo          # live dashboard (keys at the bottom)
+  /tmp/reflexgate/rg_sim_demo -s       # scripted 9-scene walkthrough for the video
+  /tmp/reflexgate/rg_bench -n 20000    # p50/p99/p99.9/max under full CPU load
+  /tmp/reflexgate/rg_ctl stats ; /tmp/reflexgate/rg_ctl audit
+  slog2info -b reflexgate_d    # authority / safety audit log
+Stop: sudo sh /tmp/reflexgate/rg_stop.sh
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: hang
+                       p50     p90     p99   p99.9     max   (us)
+  router service         6       7      15    1002    1023
+  devctl RTT            12      14      29    1012    1032
+  release->resp        943     984    1022    1933    1968
+  deadline misses: router 12 (0.2400%)   release->response 103 (2.0600%)   ipc errors 0
+  authority: AI 0.00%  PD 99.60%  SAFE_STOP 0.40%
+  router counters: ai_timeouts 20 ai_deaths 0 ai_envelope 0 quarantined 4980 readmissions 0
+rg_bench_exit=1
+requests        5000
+served          AI 0  PD 4980  SAFE_STOP 20
+AI faults       timeouts 20  deaths 0  envelope 0  errors 0  quarantined 4980
+PD faults       timeouts 20  deaths 0  envelope 0  errors 0
+safety stops    20   clamped 269   readmissions 0
+deadline misses 12   max latency 1023 us   last 5 us
+[qplms] plmsctrl stop reflexgate ; plmsctrl shutdown
+plmsctrl: command successful
+plmsctrl: command successful
+[ok] ReflexGate stopped
+
+=== 2026-12-03T17:14:44-07:00 | AI hang, C: high-resolution timer only | daemon args -P 50 -H 1 -p 0 ===
+[qplms] plms  -s reflexgate /tmp/reflexgate/reflexgate.run.conf
+plmsctrl: 	 component             	 status               	 pid 
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 4599840 
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 4599839 
+plmsctrl: 	 reflexgate_d          	 STARTED              	 4599841 
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/name/local/reflexgate_ai
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/name/local/reflexgate_pd
+nrw-rw-rw-  1 root root 0 2026-12-04 00:14 /dev/reflexgate
+
+seq=0 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=66 rtt_us=91 worker_us=6 met=1 v=[+0.050 +0.050] grip=8.2 clamps=0x02
+seq=1 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=30 rtt_us=39 worker_us=2 met=1 v=[+0.100 +0.059] grip=8.2 clamps=0x02
+seq=2 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=27 rtt_us=36 worker_us=2 met=1 v=[+0.150 +0.059] grip=8.2 clamps=0x02
+
+ReflexGate is up (qplms). As a normal user (no sudo):
+  /tmp/reflexgate/rg_sim_demo          # live dashboard (keys at the bottom)
+  /tmp/reflexgate/rg_sim_demo -s       # scripted 9-scene walkthrough for the video
+  /tmp/reflexgate/rg_bench -n 20000    # p50/p99/p99.9/max under full CPU load
+  /tmp/reflexgate/rg_ctl stats ; /tmp/reflexgate/rg_ctl audit
+  slog2info -b reflexgate_d    # authority / safety audit log
+Stop: sudo sh /tmp/reflexgate/rg_stop.sh
+ReflexGate rg_bench   backend qnx:/dev/reflexgate
+  mode RT (SCHED_FIFO control, mlockall), 2 load threads
+  priorities: control 45, load 5
+  5000 requests @ 1000 us period, deadline 1000 us, AI fault: hang
+                       p50     p90     p99   p99.9     max   (us)
+  router service         6       7      15     585     601
+  devctl RTT            12      15      32     598     625
+  release->resp        397     404     454     986    1009
+  deadline misses: router 0 (0.0000%)   release->response 3 (0.0600%)   ipc errors 0
+  authority: AI 0.00%  PD 100.00%  SAFE_STOP 0.00%
+  router counters: ai_timeouts 20 ai_deaths 0 ai_envelope 0 quarantined 4980 readmissions 0
+rg_bench_exit=0
+requests        5000
+served          AI 0  PD 5000  SAFE_STOP 0
+AI faults       timeouts 20  deaths 0  envelope 0  errors 0  quarantined 4980
+PD faults       timeouts 0  deaths 0  envelope 0  errors 0
+safety stops    0   clamped 0   readmissions 0
+deadline misses 0   max latency 601 us   last 6 us
+[qplms] plmsctrl stop reflexgate ; plmsctrl shutdown
+plmsctrl: command successful
+plmsctrl: command successful
+[ok] ReflexGate stopped
+
+## Full scripted demo
+2026-12-03T17:20:36-07:00
+[qplms] plms  -s reflexgate /tmp/reflexgate/reflexgate.conf
+plmsctrl: 	 component             	 status               	 pid 
+plmsctrl: 	 rg_policy_pd          	 STARTED              	 6959135 
+plmsctrl: 	 rg_policy_ai          	 STARTED              	 6959136 
+plmsctrl: 	 reflexgate_d          	 STARTED              	 6959137 
+nrw-rw-rw-  1 root root 0 2026-12-04 00:21 /dev/name/local/reflexgate_ai
+nrw-rw-rw-  1 root root 0 2026-12-04 00:21 /dev/name/local/reflexgate_pd
+nrw-rw-rw-  1 root root 0 2026-12-04 00:21 /dev/reflexgate
+
+seq=0 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=63 rtt_us=95 worker_us=9 met=1 v=[+0.050 +0.050] grip=8.2 clamps=0x02
+seq=1 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=48 rtt_us=66 worker_us=6 met=1 v=[+0.100 +0.059] grip=8.2 clamps=0x02
+seq=2 tier=AI_PRIMARY reason=none safety=none ai=ACTIVE lat_us=48 rtt_us=70 worker_us=5 met=1 v=[+0.150 +0.059] grip=8.2 clamps=0x02
+
+ReflexGate is up (qplms). As a normal user (no sudo):
+  /tmp/reflexgate/rg_sim_demo          # live dashboard (keys at the bottom)
+  /tmp/reflexgate/rg_sim_demo -s       # scripted 9-scene walkthrough for the video
+  /tmp/reflexgate/rg_bench -n 20000    # p50/p99/p99.9/max under full CPU load
+  /tmp/reflexgate/rg_ctl stats ; /tmp/reflexgate/rg_ctl audit
+  slog2info -b reflexgate_d    # authority / safety audit log
+Stop: sudo sh /tmp/reflexgate/rg_stop.sh
+rg_sim_demo headless: backend qnx:/dev/reflexgate, 500 Hz, deadline 1000 us, 84 s, scripted
+[  0.0s] Scene 1/9  Nominal: int8 neural policy drives a suturing figure-8 at 500 Hz
+[ 10.0s] Scene 2/9  AI inference jitter: 3 ms latency spikes on 30% of calls
+[ 20.1s] Scene 3/9  The AI process crashes (SIGKILL) mid-procedure
+[ 28.0s] Scene 4/9  AI restarted but emits divergent garbage (adversarial / OOD)
+[ 36.0s] Scene 5/9  ...and the PD backup hangs too: Tier-3 safe-stop, on time
+[ 42.0s] Scene 6/9  Faults cleared: AI re-earns authority (quarantine > probation > active)
+[ 52.0s] Scene 7/9  A hand enters the cell: speed & separation monitoring, protective stop
+[ 64.0s] Scene 8/9  Collision torque spike: latched stop until the operator acknowledges
+[ 72.0s] Scene 9/9  E-stop pressed: workers bypassed, latched
+[ 78.0s] Done: zero unsafe commands applied (deadline misses: see the counter)
+
+ReflexGate demo summary (qnx:/dev/reflexgate)
+  cycles 41926 @ 500 Hz, deadline 1000 us
+  authority  AI 51.5%  PD 22.2%  SAFE_STOP 26.2%
+  router: ai_timeouts 39 ai_deaths 1 ai_envelope 56 pd_timeouts 3000 pd_deaths 0 readmissions 2 safety_stops 11003
+  max router latency 22730 us, max RTT 22746 us, overruns 2
+  DEADLINE MISSES 195   UNSAFE COMMANDS APPLIED 0   IPC ERRORS 0
+  VERDICT: SAFE (deadline misses present - non-RT host?)
+rg_sim_demo_exit=0
+requests        41926
+served          AI 21611  PD 9312  SAFE_STOP 11003
+AI faults       timeouts 39  deaths 1  envelope 56  errors 0  quarantined 11984
+PD faults       timeouts 3000  deaths 0  envelope 0  errors 0
+safety stops    11003   clamped 1596   readmissions 2
+deadline misses 195   max latency 22730 us   last 9 us
+235 events (newest last, max 32 kept)
+     44.950s ago  seq 19662    SAFE_STOP  reason ai_quarantine  safety BOTH_TIERS_FAIL clamps 0x80  961 us
+     44.700s ago  seq 19787    SAFE_STOP  reason ai_envelope    safety BOTH_TIERS_FAIL clamps 0x80  915 us
+     44.698s ago  seq 19788    SAFE_STOP  reason ai_quarantine  safety BOTH_TIERS_FAIL clamps 0x80  941 us
+     44.448s ago  seq 19913    SAFE_STOP  reason ai_envelope    safety BOTH_TIERS_FAIL clamps 0x80  915 us
+     44.446s ago  seq 19914    SAFE_STOP  reason ai_quarantine  safety BOTH_TIERS_FAIL clamps 0x80  941 us
+     44.196s ago  seq 20039    SAFE_STOP  reason ai_envelope    safety BOTH_TIERS_FAIL clamps 0x80  928 us
+     44.194s ago  seq 20040    SAFE_STOP  reason ai_quarantine  safety BOTH_TIERS_FAIL clamps 0x80  960 us
+     43.944s ago  seq 20165    SAFE_STOP  reason ai_envelope    safety BOTH_TIERS_FAIL clamps 0x80  920 us
+     43.942s ago  seq 20166    SAFE_STOP  reason ai_quarantine  safety BOTH_TIERS_FAIL clamps 0x80  1028 us
+     43.692s ago  seq 20291    SAFE_STOP  reason ai_envelope    safety BOTH_TIERS_FAIL clamps 0x80  931 us
+     43.690s ago  seq 20292    SAFE_STOP  reason ai_quarantine  safety BOTH_TIERS_FAIL clamps 0x80  967 us
+     43.440s ago  seq 20417    SAFE_STOP  reason ai_envelope    safety BOTH_TIERS_FAIL clamps 0x80  986 us
+     43.438s ago  seq 20418    SAFE_STOP  reason ai_quarantine  safety BOTH_TIERS_FAIL clamps 0x80  981 us
+     43.188s ago  seq 20543    SAFE_STOP  reason ai_envelope    safety BOTH_TIERS_FAIL clamps 0x80  929 us
+     43.186s ago  seq 20544    SAFE_STOP  reason ai_quarantine  safety BOTH_TIERS_FAIL clamps 0x80  961 us
+     42.936s ago  seq 20669    SAFE_STOP  reason ai_envelope    safety BOTH_TIERS_FAIL clamps 0x80  919 us
+     42.934s ago  seq 20670    SAFE_STOP  reason ai_quarantine  safety BOTH_TIERS_FAIL clamps 0x80  963 us
+     42.684s ago  seq 20795    SAFE_STOP  reason ai_envelope    safety BOTH_TIERS_FAIL clamps 0x80  918 us
+     42.682s ago  seq 20796    SAFE_STOP  reason ai_quarantine  safety BOTH_TIERS_FAIL clamps 0x80  943 us
+     42.432s ago  seq 20921    SAFE_STOP  reason ai_envelope    safety BOTH_TIERS_FAIL clamps 0x80  948 us
+     42.430s ago  seq 20922    SAFE_STOP  reason ai_quarantine  safety BOTH_TIERS_FAIL clamps 0x80  942 us
+     42.259s ago  seq 21008    PD_BACKUP  reason ai_quarantine  safety none            clamps 0x02  75 us
+     42.181s ago  seq 21047    PD_BACKUP  reason ai_probation   safety none            clamps 0x00  55 us
+     42.083s ago  seq 21096    AI_PRIMARY reason none           safety none            clamps 0x02  40 us
+     29.377s ago  seq 27449    SAFE_STOP  reason interlock      safety PROX_STOP       clamps 0x80  0 us
+     24.227s ago  seq 30024    AI_PRIMARY reason none           safety none            clamps 0x04  72 us
+     20.287s ago  seq 31994    SAFE_STOP  reason interlock      safety TORQUE_LIMIT    clamps 0x80  0 us
+     19.987s ago  seq 32144    SAFE_STOP  reason interlock      safety LATCHED         clamps 0x80  0 us
+     15.289s ago  seq 34419    AI_PRIMARY reason none           safety none            clamps 0x02  51 us
+     12.287s ago  seq 35920    SAFE_STOP  reason interlock      safety ESTOP           clamps 0x80  0 us
+      8.275s ago  seq 37926    SAFE_STOP  reason interlock      safety LATCHED         clamps 0x80  0 us
+      6.281s ago  seq 38923    AI_PRIMARY reason none           safety none            clamps 0x02  50 us
+[qplms] plmsctrl stop reflexgate ; plmsctrl shutdown
+plmsctrl: command successful
+plmsctrl: command successful
+[ok] ReflexGate stopped
+audit-devices-absent
